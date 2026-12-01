@@ -93,9 +93,11 @@ export async function executeSupport(interaction) {
             : "Help desk is in setup. The old ticket button still uses the legacy route.";
           return `${status}\n\nFix these setup blockers:\n${error.message}`;
         }
+        const activator = isSupportAdministratorsOnly() ? "A Discord administrator"
+          : "A Discord administrator with the TrackerBot admin role";
         const next = active
           ? "The help desk is active. Use /support panel to publish or update the panel."
-          : "Ready to activate. A Discord administrator with the TrackerBot admin role can run /support activate.";
+          : `Ready to activate. ${activator} can run /support activate.`;
         return `${blocked ? `${paused} ` : ""}Support configuration checks passed. ${next}\n\nUse the documented live smoke tests to verify member access, contact responsiveness, and deployment behavior.`;
       });
       await interaction.editReply({ content, allowedMentions: noMentions });

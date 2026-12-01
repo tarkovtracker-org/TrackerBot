@@ -423,6 +423,7 @@ for (const value of ["tracker", "scanner", "monitor"]) {
     const f = fixture({ value });
     assert.equal(await handleSupportInteraction(f.interaction), true);
     assert.match(last(f), new RegExp(ids[value]));
+    assert.match(last(f), /Keep passwords, API tokens, and private account details out of public channels/);
     assert.equal(f.created.length, 0);
     assert.equal(f.publicMessages.length, 0);
     assert.equal(f.events[0], "defer");
@@ -467,7 +468,10 @@ for (const value of ["account", "moderation"]) {
       [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles, P.EmbedLinks, P.ManageChannels]);
     assert.equal(created.permissionOverwrites[3].allow.includes(P.ManageChannels), false);
     assert.equal(created.permissionOverwrites[1].allow.includes(P.AttachFiles), true);
-    assert.equal(f.publicMessages[0].components[0].toJSON().components.length, 2);
+    const [notice] = f.publicMessages;
+    assert.equal(notice.components[0].toJSON().components.length, 2);
+    assert.ok(notice.embeds[0].toJSON().description.includes(`Opened by <@${ids.member}>.`));
+    assert.deepEqual(notice.allowedMentions, { parse: [], repliedUser: false });
     assert.match(last(f), /ready/);
   });
 }
@@ -924,11 +928,25 @@ test("the panel has one dropdown with five choices and no button rows", () => {
   ]);
   assert.equal(rows.length, 1);
   assert.equal(rows[0].components.length, 1);
-  assert.equal(payload.embeds[0].toJSON().fields.length, 2);
+  assert.deepEqual(payload.embeds[0].toJSON().fields, [
+    { name: "Private contact", value: `<${settings.SUPPORT_CONTACT_URL}>` },
+    { name: "Alternative contact", value: `<${settings.SUPPORT_ESCALATION_URL}>` }
+  ]);
   const description = payload.embeds[0].toJSON().description;
-  assert.doesNotMatch(description, /Public help/);
+  assert.doesNotMatch(description, /public help/i);
   assert.match(description, /issues that can’t be discussed publicly/);
   assert.match(description, /Staff will close tickets that can be answered in public/);
+});
+
+test("administrator-only support check explains who can activate the help desk", async () => {
+  await initializeDestinations(`${settingsFile}.administrator-only-setup`);
+  process.env.SUPPORT_ADMINISTRATORS_ONLY = "true";
+  process.env.SUPPORT_MODERATION_CATEGORY_ID = ids.account;
+  const f = fixture();
+  f.setSubcommand("check");
+  await executeSupport(f.interaction);
+  assert.match(last(f), /A Discord administrator can run \/support activate/);
+  assert.doesNotMatch(last(f), /TrackerBot admin role/);
 });
 
 test("support check is private and never publishes", async () => {

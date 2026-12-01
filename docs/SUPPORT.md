@@ -84,8 +84,9 @@ private ticket, not in the public help channel or a public GitHub issue.
    channels, roles, contact URL shape, and the bot's required permissions. Verify
    member visibility, role membership, and responsiveness of configured contacts separately.
 4. Once the checklist passes, run `/support activate` with Discord Administrator
-   and a configured TrackerBot admin role. This rechecks setup and switches the
-   existing ticket button to the account-support privacy prompt immediately.
+   permission. Role-based mode also requires a configured TrackerBot admin role.
+   Activation rechecks setup and switches the existing ticket button to the
+   account-support privacy prompt immediately.
 5. Run `/support panel` in the intended read-only help-desk channel. Inspect the
    private preview and confirm Publish. Cancel/expiry publishes nothing. Save the
    returned message ID; later use `/support panel message_id:<id>` in that same
@@ -177,30 +178,38 @@ account creation. There is no new server-wide ticket rate limiter.
   `/tt help` works. Restore the permission, restart, and verify ticket creation
   stays paused until `/support activate` succeeds.
 - Ordinary member: open the panel with no optional onboarding answers. All three
-  product links and bug/contact links are usable; inaccessible product routing
-  gives no private channel link. No product selection creates a ticket or posts
-  publicly. Test intended member roles, not an administrator account.
+  product routes return the public help and bug links when the member can view
+  the destination. Configured contact links are usable from the panel. An
+  inaccessible product route does not return a channel link. No product selection
+  creates a ticket or posts publicly. Use the intended member roles for this test.
 - Account support: inspect the privacy notice; open once, then click again. One
-  channel exists; account staff can see it; moderation-only staff and ordinary
-  unrelated members cannot. Do not put real private evidence in smoke tests.
-- Moderation: open while the account ticket exists. A separate channel exists;
-  moderation staff can see it; account-only/developer roles cannot. If configured,
-  confirm the independent contact is responsive and suitable for reports about
-  ticket handlers. With only a primary contact, verify activation and ticket
-  creation work, the alternative button is hidden, and the moderation privacy
+  channel exists. Verify requester and bot access and check that unrelated ordinary
+  members lack access. In separate role-based queues, verify only the assigned staff roles
+  have a staff grant. In administrator-only mode, verify both ticket types use
+  the shared category and have no staff role grants. Do not use real private
+  evidence in smoke tests.
+- Moderation: open while the account ticket exists. Verify a separate channel
+  opens with the intended audience. If configured, confirm the independent
+  contact is responsive and suitable for reports about ticket handlers. With only a primary contact, verify activation and ticket
+  creation work, the alternative contact is absent, and the moderation privacy
   prompt explains that independent escalation is unavailable.
 - Close as requester: history remains readable and sending/thread creation is
-  denied. Requester cannot reopen; a member of its queue staff roles can. An unrelated staff
-  role cannot. Remove a staff role and verify an old button cannot bypass removal.
+  denied. The requester cannot reopen. In role-based mode, verify queue staff
+  can reopen, unrelated roles cannot, and an old button denies a user after the
+  queue staff role is removed. In administrator-only mode, use a staging member
+  with Administrator permission who is not the server owner. Reopen, close again,
+  revoke that member’s Administrator permission, and verify the same member can
+  no longer reopen using the existing button. Restore the test member’s access.
 - Restart the bot: the existing panel, existing ticket buttons, duplicate detection
   and slash lifecycle commands still work without reposting. Remove a test opening
   message and verify the slash fallback in that same managed ticket.
 - Use `/support panel message_id:<id>` to update without posting a second panel.
   Cancel one preview; let another expire; revoke publisher authority during a
-  preview. None should publish. Invalid/missing staff/category configuration must
-  fail closed, not route to a broader audience.
-- Stop the bot: permanent help/bug/private-contact links still work. Observe the
-  bot's actual Discord connectivity through the hosting monitor; the separate web
+  preview. None should publish. Invalid category or staff settings for the
+  selected mode must pause ticket creation.
+- Stop the bot: configured contact links in the panel still work. The dropdown
+  cannot return new help or bug links until TrackerBot is online. Observe the bot's
+  actual Discord connectivity through the hosting monitor. The separate web
   `/health` endpoint only proves the HTTP process is running, not Discord readiness.
 
 Record the tested SHA, guild, role combinations, and outcomes in the PR/deployment

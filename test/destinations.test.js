@@ -214,6 +214,23 @@ test("a shared ticket category rejects different staff lists", async t => {
   assert.equal(getDestinationId(guildId, "support-moderation"), asId(2));
 });
 
+test("administrator-only destinations ignore overlapping and mismatched staff lists", async t => {
+  const bot = await fixture(t);
+  env(t, "SUPPORT_ADMINISTRATORS_ONLY", "true");
+  env(t, "SUPPORT_ACCOUNT_CATEGORY_ID", asId(1));
+  env(t, "SUPPORT_MODERATION_CATEGORY_ID", asId(2));
+  env(t, "SUPPORT_ACCOUNT_STAFF_ROLE_IDS", asId(3));
+  env(t, "SUPPORT_MODERATION_STAFF_ROLE_IDS", [asId(3), asId(4)].join(","));
+  const category = bot.addChannel(asId(1), ChannelType.GuildCategory);
+  const alternate = bot.addChannel(asId(2), ChannelType.GuildCategory);
+  assert.match(await bot.run("set", "support-moderation", category), /now uses/);
+  assert.equal(getDestinationId(guildId, "support-moderation"), category.id);
+  assert.match(await bot.run("set", "support-account", alternate), /now uses/);
+  assert.match(await bot.run("set", "support-moderation", alternate), /now uses/);
+  assert.equal(getDestinationId(guildId, "support-account"), alternate.id);
+  assert.equal(getDestinationId(guildId, "support-moderation"), alternate.id);
+});
+
 test("matching staff can share a category when it also contains recorded tickets", async t => {
   const bot = await fixture(t);
   env(t, "SUPPORT_ACCOUNT_CATEGORY_ID", asId(1));

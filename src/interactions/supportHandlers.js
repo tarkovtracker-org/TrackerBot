@@ -79,7 +79,7 @@ export async function handleSupportInteraction(interaction) {
           : escalationUnavailable;
         await created.send({
           embeds: [createCardEmbed({ title: ticket.label,
-            description: `Describe the issue here and include relevant links or screenshots. Keep passwords and tokens out of the ticket.\nVisible to ${ticketAudience(ticket)}.\n${escalationNotice}` })],
+            description: `Opened by <@${interaction.user.id}>.\nDescribe the issue here and include relevant links or screenshots. Keep passwords and tokens out of the ticket.\nVisible to ${ticketAudience(ticket)}.\n${escalationNotice}` })],
           components: [ticketControls()], allowedMentions: noMentions
         }).catch(err => console.warn("Support ticket opening notice failed", { code: err?.code ?? "unknown" }));
         await interaction.editReply({ content: `Your private ticket is ready: <#${created.id}>.`, allowedMentions: noMentions })
@@ -99,7 +99,7 @@ export async function handleSupportInteraction(interaction) {
           return true;
         }
         await interaction.editReply({
-          content: `Ask your question in <#${product.channelId}>, the public ${product.label} help channel. ${value === "monitor" ? "For TarkovMonitor, ask about the TarkovTracker integration. " : ""}Keep private details out of public channels.`,
+          content: `Ask your question in <#${product.channelId}>, the public ${product.label} help channel. ${value === "monitor" ? "For TarkovMonitor, ask about the TarkovTracker integration. " : ""}Keep passwords, API tokens, and private account details out of public channels.`,
           components: [new ActionRowBuilder().addComponents(
             new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Open public help channel").setURL(`https://discord.com/channels/${interaction.guildId}/${product.channelId}`),
             new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Tracker bug report").setURL(bugUrl)
