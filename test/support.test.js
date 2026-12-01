@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { ChannelType, Collection, MessageFlags, OverwriteType, PermissionOverwrites, PermissionsBitField, PermissionFlagsBits as P } from "discord.js";
 import { adminRoles, isSafeNotificationRole } from "../src/config/constants.js";
-import { getSupportConfig, loadSupportContext, migrateSupportActivations, parseTicketTopic, supportMenuId, ticketConfirmationId, ticketOverwrites, ticketTopic } from "../src/config/support.js";
+import { getSupportConfig, loadSupportContext, loadSupportTicket, migrateSupportActivations, parseTicketTopic, supportMenuId, ticketConfirmationId, ticketOverwrites, ticketTopic } from "../src/config/support.js";
 import { handleSupportInteraction } from "../src/interactions/supportHandlers.js";
 import { executeSupport, supportPanel } from "../src/commands/supportCommand.js";
 import { registerInteractionHandler } from "../src/handlers/interactionHandler.js";
@@ -590,12 +590,14 @@ test("shared routing cannot broaden access to an existing ticket on close or reo
     ...[ids.bot, ids.member].map(id => [id, { id, type: OverwriteType.Member, allow: view, deny: empty }]),
     staff(ids.accountRole)
   ]) };
+  await assert.rejects(loadSupportTicket(f.guild, f.ticket.id), /Existing ticket visibility differs/);
   await handleSupportInteraction(f.interaction);
   assert.equal(f.edits.length, 0);
   assert.match(last(f), /No ticket change was attempted/);
   f.ticket.permissionOverwrites.cache.delete(ids.accountRole);
   f.ticket.permissionOverwrites.cache.set(...staff(ids.admin));
   f.ticket.permissionOverwrites.cache.set(ids.other, { id: ids.other, type: OverwriteType.Member, allow: empty, deny: view });
+  await assert.rejects(loadSupportTicket(f.guild, f.ticket.id), /Existing ticket visibility differs/);
   await handleSupportInteraction(f.interaction);
   assert.equal(f.edits.length, 0);
   f.ticket.permissionOverwrites.cache.delete(ids.other);
@@ -616,6 +618,7 @@ test("existing tickets remain manageable after the configured category moves", a
     assert.equal((await loadSupportContext(f.guild)).config.tickets.moderation.categoryId, newCategory);
     assert.equal(f.ticket.parentId, ids.moderation);
     process.env.SUPPORT_MODERATION_STAFF_ROLE_IDS = ids.admin;
+    await assert.rejects(loadSupportTicket(f.guild, f.ticket.id), /Existing ticket visibility differs/);
     await handleSupportInteraction(f.interaction);
     assert.equal(f.edits.length, 0);
     assert.match(last(f), /No ticket change was attempted/);

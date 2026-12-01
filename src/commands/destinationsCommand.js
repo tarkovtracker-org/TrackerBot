@@ -107,7 +107,7 @@ export async function editDestination(interaction, key, id, confirmed) {
         const otherHistory = getPreviousTickets(guild.id, other)
           .some(([id, category]) => category === configured[key] && channels.get(id)?.parentId === category);
         const sharedCategory = configured[key] && configured[key] === configured[other];
-        if (otherHistory) {
+        if (otherHistory && !sharedCategory) {
           throw new DestinationError("Account and moderation tickets require separate categories.");
         }
         if (sharedCategory && !hasMatchingSupportStaff()) {
