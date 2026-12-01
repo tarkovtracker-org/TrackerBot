@@ -8,7 +8,7 @@ account tokens for smoke tests.
 
 ## Configuration
 
-Configure the required support settings and optionally add independent escalation.
+Configure the support destinations and staff roles. Both contact links are optional.
 Server administrators can choose
 channels, categories, and contact URLs with `/config edit`. Configure the staff
 roles on the host.
@@ -20,15 +20,19 @@ roles on the host.
 | `SUPPORT_MONITOR_CHANNEL_ID` | Existing TarkovMonitor integration-help text channel |
 | `SUPPORT_ACCOUNT_CATEGORY_ID` | Category for private account/progress tickets |
 | `SUPPORT_ACCOUNT_STAFF_ROLE_IDS` | Comma-separated account-support role IDs |
-| `SUPPORT_MODERATION_CATEGORY_ID` | Separate category for private moderation tickets |
+| `SUPPORT_MODERATION_CATEGORY_ID` | Category for private moderation tickets |
 | `SUPPORT_MODERATION_STAFF_ROLE_IDS` | Comma-separated moderation role IDs |
-| `SUPPORT_CONTACT_URL` | HTTPS link to an approved private support contact |
+| `SUPPORT_CONTACT_URL` | Optional HTTPS link to an approved private support contact |
 | `SUPPORT_ESCALATION_URL` | Optional HTTPS link to an independent private escalation contact |
 
-Use IDs from the same guild. Staff lists must be nonempty, non-overlapping, and
-contain existing non-managed roles, never `@everyone`. Empty comma-separated items
-are rejected. Choose dedicated basic roles without administrative powers. A member
-may hold both staff roles; non-overlapping IDs do not prove separate personnel.
+Use IDs from the same guild. To share one admin queue, set both ticket
+destinations to the same category and configure identical staff role lists. To
+keep queues separate, use separate categories and non-overlapping role lists.
+Staff lists must be nonempty and use existing non-managed roles. `@everyone` and
+empty comma-separated items are rejected. Set non-overlapping staff roles on
+the host before splitting a shared category. The bot refuses to close or reopen
+existing tickets when their visibility differs from the configured queue.
+Reconcile ticket permissions with the intended audience before retrying.
 Review queue staff and configured contact memberships before launch.
 Contact links are deliberately public; never put credentials in them. The bot
 validates URL shape, not the identity, availability, or independence of contacts.
@@ -125,10 +129,10 @@ closed metadata and explicit overwrites: the requester keeps read access but is
 denied sending and thread creation. Staff retain access for follow-up notes.
 Only members of that queue's current configured staff roles can reopen it; cached interaction roles
 and unrelated support/admin roles do not authorize bot lifecycle actions. Discord
-administrators still have their inherent manual powers. Lifecycle changes apply
-the **current configured staff list**, replacing extra channel overwrites; review
-outstanding tickets before changing staff settings. No topic edit or permission
-change is made for an already-open/closed action.
+administrators still have their inherent manual powers. Lifecycle changes replace
+channel overwrites only after verifying that the existing visibility matches the
+configured audience. This check covers historical ticket destinations. An
+already-open or already-closed action leaves the ticket unchanged.
 
 Buttons on the opening message and `/ticket close` / `/ticket reopen` use the same
 runtime checks. The slash commands recover lifecycle access if the opening notice

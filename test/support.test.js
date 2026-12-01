@@ -4,9 +4,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import { ChannelType, Collection, MessageFlags, OverwriteType, PermissionOverwrites, PermissionFlagsBits as P } from "discord.js";
+import { ChannelType, Collection, MessageFlags, OverwriteType, PermissionOverwrites, PermissionsBitField, PermissionFlagsBits as P } from "discord.js";
 import { adminRoles, isSafeNotificationRole } from "../src/config/constants.js";
-import { getSupportConfig, loadSupportContext, migrateSupportActivations, parseTicketTopic, supportMenuId, ticketConfirmationId, ticketTopic } from "../src/config/support.js";
+import { getSupportConfig, loadSupportContext, loadSupportTicket, migrateSupportActivations, parseTicketTopic, supportMenuId, ticketConfirmationId, ticketOverwrites, ticketTopic } from "../src/config/support.js";
 import { handleSupportInteraction } from "../src/interactions/supportHandlers.js";
 import { executeSupport, supportPanel } from "../src/commands/supportCommand.js";
 import { registerInteractionHandler } from "../src/handlers/interactionHandler.js";
@@ -75,8 +75,15 @@ function fixture({ actor = ids.member, actorRoles = [], action = "menu", value =
     return existingMessage;
   } };
   panel.send = async payload => { events.push("panel-send"); publicMessages.push(payload); return existingMessage; };
+  const asOverwrites = entries => ({ cache: new Collection(entries.map(({ id, type, allow, deny }) =>
+    [id, { id, type, allow: new PermissionsBitField(allow), deny: new PermissionsBitField(deny) }])) });
+  const applyTicketChanges = payload => Object.assign(ticket, payload, {
+    permissionOverwrites: asOverwrites(payload.permissionOverwrites)
+  });
+  const staffRole = type === "account" ? ids.accountRole : ids.moderationRole;
   const ticket = { ...channel(ids.ticket, ChannelType.GuildText), parentId: ids[type], topic: ticketTopic(type, ids.member, state),
-    edit: async payload => { events.push("ticket-edit"); edits.push(payload); Object.assign(ticket, payload); return ticket; },
+    permissionOverwrites: asOverwrites(ticketOverwrites(ids.guild, ids.bot, { roleIds: [staffRole] }, ids.member, state)),
+    edit: async payload => { events.push("ticket-edit"); edits.push(payload); return applyTicketChanges(payload); },
     send: async payload => { events.push("ticket-notice"); publicMessages.push(payload); }
   };
   if (["close", "reopen"].includes(action)) channels.set(ids.ticket, ticket);
@@ -85,7 +92,8 @@ function fixture({ actor = ids.member, actorRoles = [], action = "menu", value =
     fetch: async (id) => { events.push("channel-fetch"); return id ? channels.get(id) : channels; },
     create: async payload => {
       events.push("ticket-create"); created.push(payload);
-      Object.assign(ticket, payload, { parentId: payload.parent });
+      applyTicketChanges(payload);
+      ticket.parentId = payload.parent;
       channels.set(ticket.id, ticket);
       return ticket;
     }
@@ -542,16 +550,66 @@ test("missing support destination diagnostics include the full Discord command a
   assert.throws(() => getSupportConfig(ids.guild), /\/config edit setting:support-tracker action:set channel:<channel-or-category>.*SUPPORT_TRACKER_CHANNEL_ID/);
 });
 
-test("missing support contact diagnostics include the full Discord command and host fallback", () => {
+test("a help desk without contact URLs omits the contact row", () => {
   delete process.env.SUPPORT_CONTACT_URL;
-  assert.throws(() => getSupportConfig(ids.guild), /\/config edit setting:contact action:set url:<https-link>.*SUPPORT_CONTACT_URL/);
+  delete process.env.SUPPORT_ESCALATION_URL;
+  const panel = supportPanel(getSupportConfig(ids.guild), ids.guild);
+  assert.equal(panel.components.length, 2);
+  assert.match(panel.embeds[0].data.description, /Independent escalation is unavailable/);
+  for (const value of ["", "  "]) {
+    process.env.SUPPORT_CONTACT_URL = value;
+    process.env.SUPPORT_ESCALATION_URL = value;
+    assert.equal(supportPanel(getSupportConfig(ids.guild), ids.guild).components.length, 2);
+  }
+});
+
+test("both private help options can use one category and the same admin role", async () => {
+  process.env.SUPPORT_MODERATION_CATEGORY_ID = ids.account;
+  process.env.SUPPORT_ACCOUNT_STAFF_ROLE_IDS = ids.admin;
+  process.env.SUPPORT_MODERATION_STAFF_ROLE_IDS = ids.admin;
+  for (const value of ["account", "moderation"]) {
+    const f = fixture({ action: "open", value });
+    await handleSupportInteraction(f.interaction);
+    assert.equal(f.created[0]?.parent, ids.account);
+    assert.equal(f.created[0]?.topic, ticketTopic(value, ids.member, "open"));
+    const staff = f.created[0].permissionOverwrites.filter(overwrite => overwrite.type === OverwriteType.Role && overwrite.id !== ids.guild);
+    assert.deepEqual(staff.map(overwrite => overwrite.id), [ids.admin]);
+  }
+});
+
+test("shared routing cannot broaden access to an existing ticket on close or reopen", async () => {
+  const f = fixture({ action: "close", actor: ids.other, actorRoles: [ids.admin], type: "account" });
+  process.env.SUPPORT_MODERATION_CATEGORY_ID = ids.account;
+  process.env.SUPPORT_ACCOUNT_STAFF_ROLE_IDS = ids.admin;
+  process.env.SUPPORT_MODERATION_STAFF_ROLE_IDS = ids.admin;
+  const view = { has: permission => permission === P.ViewChannel };
+  const empty = { has: () => false };
+  const staff = role => [role, { id: role, type: OverwriteType.Role, allow: view, deny: empty }];
+  f.ticket.permissionOverwrites = { cache: new Collection([
+    [ids.guild, { id: ids.guild, type: OverwriteType.Role, allow: empty, deny: view }],
+    ...[ids.bot, ids.member].map(id => [id, { id, type: OverwriteType.Member, allow: view, deny: empty }]),
+    staff(ids.accountRole)
+  ]) };
+  await assert.rejects(loadSupportTicket(f.guild, f.ticket.id), /Existing ticket visibility differs/);
+  await handleSupportInteraction(f.interaction);
+  assert.equal(f.edits.length, 0);
+  assert.match(last(f), /No ticket change was attempted/);
+  f.ticket.permissionOverwrites.cache.delete(ids.accountRole);
+  f.ticket.permissionOverwrites.cache.set(...staff(ids.admin));
+  f.ticket.permissionOverwrites.cache.set(ids.other, { id: ids.other, type: OverwriteType.Member, allow: empty, deny: view });
+  await assert.rejects(loadSupportTicket(f.guild, f.ticket.id), /Existing ticket visibility differs/);
+  await handleSupportInteraction(f.interaction);
+  assert.equal(f.edits.length, 0);
+  f.ticket.permissionOverwrites.cache.delete(ids.other);
+  await handleSupportInteraction(f.interaction);
+  assert.equal(f.edits[0]?.topic, ticketTopic("account", ids.member, "closed"));
 });
 
 test("existing tickets remain manageable after the configured category moves", async t => {
   const dir = await mkdtemp(join(tmpdir(), "trackerbot-support-destinations-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await initializeDestinations(join(dir, "destinations.json"));
-  const f = fixture({ action: "close", actor: ids.other, actorRoles: [ids.moderationRole] });
+  const f = fixture({ action: "close" });
   const newCategory = "100000000000000099";
   f.channels.set(newCategory, { ...f.channels.get(ids.moderation), id: newCategory });
   try {
@@ -559,6 +617,12 @@ test("existing tickets remain manageable after the configured category moves", a
       () => ({ categoryId: ids.moderation, ticketIds: [f.ticket.id] }));
     assert.equal((await loadSupportContext(f.guild)).config.tickets.moderation.categoryId, newCategory);
     assert.equal(f.ticket.parentId, ids.moderation);
+    process.env.SUPPORT_MODERATION_STAFF_ROLE_IDS = ids.admin;
+    await assert.rejects(loadSupportTicket(f.guild, f.ticket.id), /Existing ticket visibility differs/);
+    await handleSupportInteraction(f.interaction);
+    assert.equal(f.edits.length, 0);
+    assert.match(last(f), /No ticket change was attempted/);
+    process.env.SUPPORT_MODERATION_STAFF_ROLE_IDS = ids.moderationRole;
     await handleSupportInteraction(f.interaction);
     assert.equal(f.edits[0].topic, ticketTopic("moderation", ids.member, "closed"));
     const spoofed = { ...f.ticket, id: "100000000000000098", topic: ticketTopic("moderation", ids.member, "open") };
@@ -761,7 +825,7 @@ for (const [name, value] of [
   ["SUPPORT_TRACKER_CHANNEL_ID", ""], ["SUPPORT_ACCOUNT_CATEGORY_ID", "bad"],
   ["SUPPORT_MODERATION_CATEGORY_ID", ids.account], ["SUPPORT_MODERATION_STAFF_ROLE_IDS", ids.accountRole],
   ["SUPPORT_ACCOUNT_STAFF_ROLE_IDS", `${ids.accountRole},,`], ["SUPPORT_ACCOUNT_STAFF_ROLE_IDS", ""],
-  ["SUPPORT_CONTACT_URL", ""], ["SUPPORT_CONTACT_URL", "http://example.com"], ["SUPPORT_ESCALATION_URL", "https://secret@example.com"],
+  ["SUPPORT_CONTACT_URL", "http://example.com"], ["SUPPORT_ESCALATION_URL", "https://secret@example.com"],
   ["SUPPORT_CONTACT_URL", `https://example.com/${"a".repeat(513)}`]
 ]) {
   test(`invalid support configuration fails closed: ${name} ${value.slice(0, 40)}`, async () => {
@@ -895,7 +959,7 @@ test("panel cannot publish with missing configuration or lost admin authority", 
   assert.equal(f.publicMessages.length, 0);
   assert.match(last(f), /Nothing published/);
   f.member.roles.cache.set(ids.admin, { id: ids.admin, guild: f.guild });
-  delete process.env.SUPPORT_CONTACT_URL;
+  delete process.env.SUPPORT_TRACKER_CHANNEL_ID;
   await executeSupport(f.interaction);
   assert.equal(f.publicMessages.length, 0);
 });

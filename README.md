@@ -285,11 +285,12 @@ Handle removal requests from X or the account owner within
 ## Help desk
 
 The optional help desk provides three public-help routes and two private ticket
-queues (account/progress and harassment/unwanted DMs). Use `/support check` for
+options (account/progress and harassment/unwanted DMs). Both can use one admin
+queue when the category and staff role IDs match. Use `/support check` for
 the private setup checklist, then `/support activate` to switch the old ticket
 button to account support. Use `/support panel` to preview and publish the menu
-in the current channel, or update an existing panel with `message_id`. Permanent
-contact, product, and bug links work without the bot. Members see the intended
+in the current channel, or update an existing panel with `message_id`. Product,
+bug, and any configured contact links work without the bot. Members see the intended
 ticket audience before opening a channel.
 
 New tickets retain their history when closed. Requesters or members of the configured
@@ -298,8 +299,8 @@ queue staff roles can close; only members of those roles can reopen. Buttons sur
 delivered. No transcript export, automatic deletion, or onboarding edits are added.
 Discord administrators inherently retain access; do not promise anonymity from them.
 
-Activation requires the destinations, staff roles, and a primary private contact.
-An independent escalation contact is optional. The old ticket button
+Activation requires the destinations and staff roles. Both contact links are
+optional. The old ticket button
 keeps using the legacy route during setup. Once activated, broken configuration
 blocks new tickets until setup is repaired. Activation persists in the Discord
 settings file across restarts. Existing ticket permissions are preserved. Use a
