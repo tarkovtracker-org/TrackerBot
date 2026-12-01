@@ -99,9 +99,9 @@ export async function handleSupportInteraction(interaction) {
           return true;
         }
         await interaction.editReply({
-          content: `${product.label} help: <#${product.channelId}>. ${value === "monitor" ? "We support the TarkovTracker integration; unrelated app issues belong with its maintainers. " : ""}Never post passwords, API tokens, or private account details.`,
+          content: `Ask your question in <#${product.channelId}>, the public ${product.label} help channel. ${value === "monitor" ? "For TarkovMonitor, ask about the TarkovTracker integration. " : ""}Keep private details out of public channels.`,
           components: [new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Open help channel").setURL(`https://discord.com/channels/${interaction.guildId}/${product.channelId}`),
+            new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Open public help channel").setURL(`https://discord.com/channels/${interaction.guildId}/${product.channelId}`),
             new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Tracker bug report").setURL(bugUrl)
           )], allowedMentions: noMentions
         });
@@ -118,7 +118,7 @@ export async function handleSupportInteraction(interaction) {
             .setLabel("Alternative private contact").setURL(config.escalationUrl));
         }
         await interaction.editReply({
-          content: `${ticket.label}. Visible to ${ticketAudience(ticket)}.${value === "moderation" ? `\n${escalationNotice}` : ""}`,
+          content: `${ticket.label}. Visible to ${ticketAudience(ticket)}. Staff will close tickets that can be answered in public.${value === "moderation" ? `\n${escalationNotice}` : ""}`,
           components: [actions], allowedMentions: noMentions
         });
       } else {

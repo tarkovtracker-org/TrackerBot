@@ -919,7 +919,17 @@ test("panel payload is SDK-valid, contains five choices, and bot-independent fal
   assert.deepEqual(rows[0].components[0].options.map(option => option.value), ["tracker", "scanner", "monitor", "account", "moderation"]);
   assert.equal(rows.slice(1).flatMap(row => row.components).length, 6);
   assert.ok(rows.slice(1).flatMap(row => row.components).every(button => button.style === 5 && button.url.startsWith("https://")));
-  assert.match(payload.embeds[0].toJSON().description, /private ticket for account or moderation help/);
+  assert.deepEqual(rows[0].components[0].options.slice(0, 3).map(option => option.description),
+    Array(3).fill("Go to the public Discord help channel"));
+  assert.deepEqual(rows[1].components.slice(0, 3).map(({ label, url }) => [label, url]), [
+    ["TarkovTracker.org help channel", `https://discord.com/channels/${ids.guild}/${ids.tracker}`],
+    ["RatScanner help channel", `https://discord.com/channels/${ids.guild}/${ids.scanner}`],
+    ["TarkovMonitor help channel", `https://discord.com/channels/${ids.guild}/${ids.monitor}`]
+  ]);
+  const description = payload.embeds[0].toJSON().description;
+  assert.match(description, /For general questions and how-to help, use the community channels below/);
+  assert.match(description, /issues that can’t be discussed publicly/);
+  assert.match(description, /Staff will close tickets that can be answered in public/);
 });
 
 test("support check is private and never publishes", async () => {

@@ -15,15 +15,15 @@ export function supportPanel(config, guildId) {
   if (config.escalationUrl) contactButtons.addComponents(link("Alternative contact", config.escalationUrl));
   return {
     embeds: [createCardEmbed({ title: "How can we help?",
-      description: "Choose a product for public help, or open a private ticket for account or moderation help." })],
+      description: "**Public help** — For general questions and how-to help, use the community channels below.\n\n**Private tickets** — Use tickets for issues that can’t be discussed publicly. Staff will close tickets that can be answered in public." })],
     components: [
       new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(supportMenuId)
         .setPlaceholder("What do you need help with?").addOptions(
-          ...products.map(([value, product]) => ({ label: product.label, value })),
+          ...products.map(([value, product]) => ({ label: product.label, description: "Go to the public Discord help channel", value })),
           ...Object.entries(config.tickets).map(([value, ticket]) => ({ label: ticket.label, value }))
         )),
       new ActionRowBuilder().addComponents(
-        ...products.map(([, product]) => link(product.label, `https://discord.com/channels/${guildId}/${product.channelId}`)),
+        ...products.map(([, product]) => link(`${product.label} help channel`, `https://discord.com/channels/${guildId}/${product.channelId}`)),
         link("Tracker bug report", "https://github.com/tarkovtracker-org/TarkovTracker/issues/new/choose")
       ),
       ...(contactButtons.components.length ? [contactButtons] : [])
