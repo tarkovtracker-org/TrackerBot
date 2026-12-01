@@ -291,9 +291,9 @@ and use the same category for both options to give ticket access and help-desk
 management to Discord administrators without a TrackerBot role. Use `/support check` for
 the private setup checklist, then `/support activate` to switch the old ticket
 button to account support. Use `/support panel` to preview and publish the menu
-in the current channel, or update an existing panel with `message_id`. Product,
-bug, and any configured contact links work without the bot. Members see the intended
-ticket audience before opening a channel.
+in the current channel, or update an existing panel with `message_id`. The dropdown
+returns product and bug links when the bot is online. Configured contact links appear
+in the panel. Members see the intended ticket audience before opening a channel.
 
 New tickets retain their history when closed. Requesters can close their own tickets.
 Queue staff can close or reopen tickets. In administrator-only mode, Discord

@@ -227,7 +227,7 @@ test("support setup requires Manage Roles on the bot's server role", async () =>
   await assert.rejects(loadSupportContext(f.guild), /Give TrackerBot Manage Roles through its server role/);
 });
 
-test("a primary contact alone supports activation and a one-link contact row", async () => {
+test("a primary contact alone supports activation and a single contact link", async () => {
   const f = fixture({ actorRoles: [ids.admin] });
   await initializeDestinations(`${settingsFile}.primary-only`);
   await migrateSupportActivations([]);
@@ -237,9 +237,8 @@ test("a primary contact alone supports activation and a one-link contact row", a
   assert.match(last(f), /Help desk activated/);
   assert.equal(isSupportActive(ids.guild), true);
 
-  const panel = supportPanel(getSupportConfig(ids.guild), ids.guild);
-  const contacts = panel.components.at(-1).toJSON().components;
-  assert.deepEqual(contacts.map(({ label, url }) => [label, url]), [["Private contact", settings.SUPPORT_CONTACT_URL]]);
+  const panel = supportPanel(getSupportConfig(ids.guild));
+  assert.deepEqual(panel.embeds[0].toJSON().fields, [{ name: "Private contact", value: `<${settings.SUPPORT_CONTACT_URL}>` }]);
   assert.doesNotMatch(panel.embeds[0].toJSON().description, /Independent escalation/);
 });
 
@@ -556,16 +555,16 @@ test("missing support destination diagnostics include the full Discord command a
   assert.throws(() => getSupportConfig(ids.guild), /\/config edit setting:support-tracker action:set channel:<channel-or-category>.*SUPPORT_TRACKER_CHANNEL_ID/);
 });
 
-test("a help desk without contact URLs omits the contact row", () => {
+test("a help desk without contact URLs omits contact fields", () => {
   delete process.env.SUPPORT_CONTACT_URL;
   delete process.env.SUPPORT_ESCALATION_URL;
-  const panel = supportPanel(getSupportConfig(ids.guild), ids.guild);
-  assert.equal(panel.components.length, 2);
+  const panel = supportPanel(getSupportConfig(ids.guild));
+  assert.equal(panel.embeds[0].toJSON().fields, undefined);
   assert.doesNotMatch(panel.embeds[0].data.description, /Independent escalation/);
   for (const value of ["", "  "]) {
     process.env.SUPPORT_CONTACT_URL = value;
     process.env.SUPPORT_ESCALATION_URL = value;
-    assert.equal(supportPanel(getSupportConfig(ids.guild), ids.guild).components.length, 2);
+    assert.equal(supportPanel(getSupportConfig(ids.guild)).embeds[0].toJSON().fields, undefined);
   }
 });
 
@@ -912,22 +911,18 @@ test("both support staff sets are blocked from self-service notification-role as
   }
 });
 
-test("panel payload is SDK-valid, contains five choices, and bot-independent fallback links", () => {
-  const payload = supportPanel(getSupportConfig(), ids.guild);
+test("the panel has one dropdown with five choices and no button rows", () => {
+  const payload = supportPanel(getSupportConfig());
   const rows = payload.components.map(row => row.toJSON());
   assert.equal(rows[0].components[0].custom_id, supportMenuId);
   assert.deepEqual(rows[0].components[0].options.map(option => option.value), ["tracker", "scanner", "monitor", "account", "moderation"]);
-  assert.equal(rows.slice(1).flatMap(row => row.components).length, 6);
-  assert.ok(rows.slice(1).flatMap(row => row.components).every(button => button.style === 5 && button.url.startsWith("https://")));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].components.length, 1);
   assert.deepEqual(rows[0].components[0].options.slice(0, 3).map(option => option.description),
     Array(3).fill("Go to the public Discord help channel"));
-  assert.deepEqual(rows[1].components.slice(0, 3).map(({ label, url }) => [label, url]), [
-    ["TarkovTracker.org help channel", `https://discord.com/channels/${ids.guild}/${ids.tracker}`],
-    ["RatScanner help channel", `https://discord.com/channels/${ids.guild}/${ids.scanner}`],
-    ["TarkovMonitor help channel", `https://discord.com/channels/${ids.guild}/${ids.monitor}`]
-  ]);
+  assert.equal(payload.embeds[0].toJSON().fields.length, 2);
   const description = payload.embeds[0].toJSON().description;
-  assert.match(description, /For general questions and how-to help, use the community channels below/);
+  assert.match(description, /For general questions and how-to help, choose a product below/);
   assert.match(description, /issues that can’t be discussed publicly/);
   assert.match(description, /Staff will close tickets that can be answered in public/);
 });

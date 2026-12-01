@@ -7,26 +7,21 @@ import { noMentions } from "../utils/messageReply.js";
 
 const panelOperations = new Set();
 
-export function supportPanel(config, guildId) {
+export function supportPanel(config) {
   const products = Object.entries(config.products);
-  const link = (label, url) => new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(label).setURL(url);
-  const contactButtons = new ActionRowBuilder();
-  if (config.contactUrl) contactButtons.addComponents(link("Private contact", config.contactUrl));
-  if (config.escalationUrl) contactButtons.addComponents(link("Alternative contact", config.escalationUrl));
+  const fields = [];
+  if (config.contactUrl) fields.push({ name: "Private contact", value: `<${config.contactUrl}>` });
+  if (config.escalationUrl) fields.push({ name: "Alternative contact", value: `<${config.escalationUrl}>` });
   return {
     embeds: [createCardEmbed({ title: "How can we help?",
-      description: "**Public help** — For general questions and how-to help, use the community channels below.\n\n**Private tickets** — Use tickets for issues that can’t be discussed publicly. Staff will close tickets that can be answered in public." })],
+      description: "**Public help** — For general questions and how-to help, choose a product below.\n\n**Private tickets** — Use tickets for issues that can’t be discussed publicly. Staff will close tickets that can be answered in public.",
+      fields })],
     components: [
       new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(supportMenuId)
         .setPlaceholder("What do you need help with?").addOptions(
           ...products.map(([value, product]) => ({ label: product.label, description: "Go to the public Discord help channel", value })),
           ...Object.entries(config.tickets).map(([value, ticket]) => ({ label: ticket.label, value }))
-        )),
-      new ActionRowBuilder().addComponents(
-        ...products.map(([, product]) => link(`${product.label} help channel`, `https://discord.com/channels/${guildId}/${product.channelId}`)),
-        link("Tracker bug report", "https://github.com/tarkovtracker-org/TarkovTracker/issues/new/choose")
-      ),
-      ...(contactButtons.components.length ? [contactButtons] : [])
+        ))
     ], allowedMentions: noMentions
   };
 }
@@ -123,7 +118,7 @@ export async function executeSupport(interaction) {
     const messageId = suppliedMessageId?.trim();
     if (suppliedMessageId != null && !messageId) throw new SupportConfigurationError("An update requires a nonblank message ID.");
     await panelTarget(interaction, context.bot, messageId);
-    const payload = supportPanel(context.config, interaction.guildId);
+    const payload = supportPanel(context.config);
     const sendId = `support_publish:${interaction.id}`;
     const cancelId = `support_cancel:${interaction.id}`;
     const preview = await interaction.editReply({ ...payload,

@@ -45,14 +45,11 @@ Review queue staff and configured contact memberships before launch.
 Contact links are deliberately public; never put credentials in them. The bot
 validates URL shape, not the identity, availability, or independence of contacts.
 After changing a contact link, update the published panel with
-`/support panel message_id:<id>` to refresh its buttons.
+`/support panel message_id:<id>` to refresh its contact links.
 
 The three help destinations must be ordinary server text channels. Ensure intended
-member roles can view them. Product dropdown routing rechecks the requesting
-member's current View Channel permission before returning a link; the public panel
-always contains its configured links, so do not configure confidential destinations.
-After changing a public help destination, use `/support panel message_id:<id>` in
-the help-desk channel to refresh the existing panel's link buttons.
+member roles can view them. Each dropdown selection uses the current destination
+and rechecks the member's View Channel permission before returning a link.
 
 The bot needs View Channel, Send Messages, Read Message History, Embed Links,
 Attach Files, Manage Channels and Manage Roles in both ticket categories. It needs
@@ -114,8 +111,8 @@ Keep the Discord settings directory on the same persistent volume.
 The live dropdown uses five fixed routes: Tracker, RatScanner, Monitor, account
 support, and harassment/unwanted DMs. Product responses are private-to-user links,
 not public messages or new tickets. The Tracker bug link opens public GitHub issue
-intake; private concerns must never use it. Product and contact link buttons remain
-usable when TrackerBot is offline. Dropdown actions require the bot to be online.
+intake; private concerns must never use it. Dropdown actions require TrackerBot to
+be online. Configured contact links in the panel remain available when it is offline.
 
 ## Ticket lifecycle and recovery
 
