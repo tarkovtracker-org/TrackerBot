@@ -4,7 +4,7 @@ import {
   getPreviousTickets, ticketDestinationKeys, updateDestination, withDestinationReadLock
 } from "../config/destinations.js";
 import { getNikitaXFeedConfig } from "../config/env.js";
-import { parseTicketTopic } from "../config/support.js";
+import { hasMatchingSupportStaff, parseTicketTopic } from "../config/support.js";
 import { ensureHoneypotMessage, removeHoneypotWarnings } from "../handlers/honeypotHandler.js";
 import { noMentions } from "../utils/messageReply.js";
 
@@ -104,9 +104,10 @@ export async function editDestination(interaction, key, id, confirmed) {
           && channel.name.trim().toLowerCase() === "🆘 --- support ---") : null;
       if (key !== "tickets") {
         const other = key === "support-account" ? "support-moderation" : "support-account";
-        const otherCategories = new Set([configured[other], ...getPreviousTickets(guild.id, other)
-          .filter(([id, category]) => channels.get(id)?.parentId === category).map(([, category]) => category)]);
-        if (configured[key] && otherCategories.has(configured[key])) {
+        const otherHistory = getPreviousTickets(guild.id, other)
+          .some(([id, category]) => category === configured[key] && channels.get(id)?.parentId === category);
+        const sharedCategory = configured[key] && configured[key] === configured[other];
+        if (otherHistory || (sharedCategory && !hasMatchingSupportStaff())) {
           throw new DestinationError("Account and moderation tickets require separate categories.");
         }
       }

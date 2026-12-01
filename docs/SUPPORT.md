@@ -8,7 +8,7 @@ account tokens for smoke tests.
 
 ## Configuration
 
-Configure the required support settings and optionally add independent escalation.
+Configure the support destinations and staff roles. Both contact links are optional.
 Server administrators can choose
 channels, categories, and contact URLs with `/config edit`. Configure the staff
 roles on the host.
@@ -20,15 +20,18 @@ roles on the host.
 | `SUPPORT_MONITOR_CHANNEL_ID` | Existing TarkovMonitor integration-help text channel |
 | `SUPPORT_ACCOUNT_CATEGORY_ID` | Category for private account/progress tickets |
 | `SUPPORT_ACCOUNT_STAFF_ROLE_IDS` | Comma-separated account-support role IDs |
-| `SUPPORT_MODERATION_CATEGORY_ID` | Separate category for private moderation tickets |
+| `SUPPORT_MODERATION_CATEGORY_ID` | Category for private moderation tickets |
 | `SUPPORT_MODERATION_STAFF_ROLE_IDS` | Comma-separated moderation role IDs |
-| `SUPPORT_CONTACT_URL` | HTTPS link to an approved private support contact |
+| `SUPPORT_CONTACT_URL` | Optional HTTPS link to an approved private support contact |
 | `SUPPORT_ESCALATION_URL` | Optional HTTPS link to an independent private escalation contact |
 
-Use IDs from the same guild. Staff lists must be nonempty, non-overlapping, and
-contain existing non-managed roles, never `@everyone`. Empty comma-separated items
-are rejected. Choose dedicated basic roles without administrative powers. A member
-may hold both staff roles; non-overlapping IDs do not prove separate personnel.
+Use IDs from the same guild. To share one admin queue, set both ticket
+destinations to the same category and configure identical staff role lists. To
+keep queues separate, use separate categories and non-overlapping role lists.
+Staff lists must be nonempty and use existing non-managed roles. `@everyone` and
+empty comma-separated items are rejected. Audiences on existing tickets are
+preserved when switching to a shared queue. Review their permissions before
+closing or reopening tickets whose staff differ from the shared queue.
 Review queue staff and configured contact memberships before launch.
 Contact links are deliberately public; never put credentials in them. The bot
 validates URL shape, not the identity, availability, or independence of contacts.

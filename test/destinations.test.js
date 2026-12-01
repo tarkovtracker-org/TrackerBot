@@ -188,6 +188,18 @@ test("reset uses the host fallback and account and moderation keep their histori
   assert.equal(getPreviousTicketParent(guildId, "support-account", existing.id), account.id);
 });
 
+test("an admin can point both support choices at the same category with identical staff", async t => {
+  const bot = await fixture(t);
+  env(t, "SUPPORT_ACCOUNT_CATEGORY_ID", asId(1));
+  env(t, "SUPPORT_MODERATION_CATEGORY_ID", asId(2));
+  env(t, "SUPPORT_ACCOUNT_STAFF_ROLE_IDS", [asId(3), asId(4)].join(","));
+  env(t, "SUPPORT_MODERATION_STAFF_ROLE_IDS", [asId(4), asId(3)].join(","));
+  const category = bot.addChannel(asId(1), ChannelType.GuildCategory);
+  bot.addChannel(asId(2), ChannelType.GuildCategory);
+  assert.match(await bot.run("set", "support-moderation", category), /now uses/);
+  assert.equal(getDestinationId(guildId, "support-moderation"), category.id);
+});
+
 test("a Discord admin can subscribe without a host guild allowlist and reset stops delivery", async t => {
   const bot = await fixture(t);
   const welcome = bot.addChannel(asId(1));

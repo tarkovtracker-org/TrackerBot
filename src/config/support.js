@@ -73,7 +73,7 @@ async function assessExistingHelpDesk(guild) {
 function contactUrl(guildId, key) {
   const { env, parse } = supportLinks[key];
   const value = getPreference(guildId, key);
-  if (!value && key === "escalation") return undefined;
+  if (value === undefined || (!value && key === "escalation")) return undefined;
   const url = parse(value);
   if (!url) throw new SupportConfigurationError(`Set an HTTPS private-contact link with \`/config edit setting:${key} action:set url:<https-link>\` or configure ${env} on the host.`);
   return url;
@@ -82,6 +82,19 @@ function contactUrl(guildId, key) {
 function staffRoleIds(prefix) {
   const name = `${prefix}_STAFF_ROLE_IDS`;
   return [...new Set((process.env[name] ?? "").split(",").map(roleId => id(roleId.trim(), name)))];
+}
+
+function sameStaffRoles(first, second) {
+  return first.length > 0 && first.length === second.length && first.every(roleId => second.includes(roleId));
+}
+
+export function hasMatchingSupportStaff() {
+  try {
+    return sameStaffRoles(staffRoleIds(supportTicketTypes.account.prefix), staffRoleIds(supportTicketTypes.moderation.prefix));
+  } catch (error) {
+    if (!(error instanceof SupportConfigurationError)) throw error;
+    return false;
+  }
 }
 
 function validateStaffRoles(guildId, roles, ticket) {
@@ -112,10 +125,10 @@ function readSupportConfig(guildId) {
     [key, { ...value, categoryId: read(() => supportDestinationId(guildId, key, `${value.prefix}_CATEGORY_ID`)),
       roleIds: read(() => staffRoleIds(value.prefix)) ?? [] }]
   ));
-  if (tickets.account.categoryId && tickets.account.categoryId === tickets.moderation.categoryId) {
-    problems.push("Account and moderation support need separate categories.");
-  }
-  if (tickets.account.roleIds.some(roleId => tickets.moderation.roleIds.includes(roleId))) {
+  const sharedCategory = tickets.account.categoryId && tickets.account.categoryId === tickets.moderation.categoryId;
+  if (sharedCategory && !sameStaffRoles(tickets.account.roleIds, tickets.moderation.roleIds)) {
+    problems.push("A shared admin ticket category requires identical account and moderation staff role IDs.");
+  } else if (!sharedCategory && tickets.account.roleIds.some(roleId => tickets.moderation.roleIds.includes(roleId))) {
     problems.push("Account and moderation support need non-overlapping staff roles.");
   }
   const config = { products, tickets, contactUrl: read(() => contactUrl(guildId, "contact")),
@@ -178,11 +191,27 @@ export async function loadSupportTicket(guild, channelId) {
   const type = supportTicketTypes[metadata.type];
   const ticket = { ...type, roleIds: staffRoleIds(type.prefix) };
   const other = metadata.type === "account" ? supportTicketTypes.moderation : supportTicketTypes.account;
-  if ((process.env[`${other.prefix}_STAFF_ROLE_IDS`] ?? "").split(",").some(roleId => ticket.roleIds.includes(roleId.trim()))) {
+  const currentCategory = getDestinationId(guild.id, key);
+  const otherCategory = getDestinationId(guild.id, metadata.type === "account" ? "support-moderation" : "support-account");
+  const sharedCategory = currentCategory && currentCategory === otherCategory;
+  if (sharedCategory) {
+    if (!hasMatchingSupportStaff()) throw new SupportConfigurationError("A shared admin ticket category requires identical staff role IDs.");
+  } else if ((process.env[`${other.prefix}_STAFF_ROLE_IDS`] ?? "").split(",").some(roleId => ticket.roleIds.includes(roleId.trim()))) {
     throw new SupportConfigurationError("Account and moderation support need non-overlapping staff roles.");
   }
   const [roles, bot] = await Promise.all([guild.roles.fetch(), guild.members.fetchMe({ force: true })]);
   validateStaffRoles(guild.id, roles, ticket);
+  if (sharedCategory) {
+    // Close/reopen replaces overwrites, so verify the full visibility audience first.
+    const view = PermissionFlagsBits.ViewChannel;
+    const existing = [...channel.permissionOverwrites.cache.values()].filter(overwrite => overwrite.allow.has(view) || overwrite.deny.has(view));
+    const expected = ticketOverwrites(guild.id, bot.id, ticket, metadata.ownerId, metadata.state);
+    if (existing.length !== expected.length || !expected.every(overwrite => {
+      const actual = channel.permissionOverwrites.cache.get(overwrite.id);
+      return actual?.type === overwrite.type && actual.allow.has(view) === (overwrite.allow?.includes(view) ?? false)
+        && actual.deny.has(view) === (overwrite.deny?.includes(view) ?? false);
+    })) throw new SupportConfigurationError("Existing ticket visibility differs from the shared admin queue.");
+  }
   return { channel, metadata, ticket, bot };
 }
 

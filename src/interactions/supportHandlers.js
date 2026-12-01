@@ -163,7 +163,7 @@ export async function handleSupportInteraction(interaction) {
     console.warn("Support interaction failed", { name: err?.name ?? "unknown", code: err?.code ?? "unknown" });
     await interaction.editReply({ content: mutationStarted
       ? "The ticket action could not be confirmed. It may already have applied. Check the channel and contact staff before retrying."
-      : "Support is unavailable or its configuration needs staff review. Use the permanent private-contact links in the help desk. No ticket change was attempted.",
+      : "Support is unavailable or its configuration needs staff review. Contact server staff for help. No ticket change was attempted.",
       allowedMentions: noMentions });
   } finally {
     // Never release another request's lock after rejecting a concurrent action.
