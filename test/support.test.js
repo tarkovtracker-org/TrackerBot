@@ -920,7 +920,7 @@ test("the panel has one dropdown with five choices and no button rows", () => {
     ["scanner", "RatScanner", "General questions or help with RatScanner"],
     ["monitor", "TarkovMonitor", "Help with the TarkovTracker integration in TarkovMonitor"],
     ["account", "TarkovTracker.org account / lost progress", "Private help with your TarkovTracker.org account or progress"],
-    ["moderation", "Server harassment / unwanted DMs", "Report harassment here or unwanted DMs related to this server"]
+    ["moderation", "Server harassment / unwanted DMs", "Report harassment or unwanted DMs related to this server"]
   ]);
   assert.equal(rows.length, 1);
   assert.equal(rows[0].components.length, 1);

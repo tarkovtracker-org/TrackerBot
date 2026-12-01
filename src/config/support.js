@@ -14,7 +14,7 @@ export const supportTicketTypes = {
   account: { label: "TarkovTracker.org account / lost progress",
     description: "Private help with your TarkovTracker.org account or progress", prefix: "SUPPORT_ACCOUNT" },
   moderation: { label: "Server harassment / unwanted DMs",
-    description: "Report harassment here or unwanted DMs related to this server", prefix: "SUPPORT_MODERATION" }
+    description: "Report harassment or unwanted DMs related to this server", prefix: "SUPPORT_MODERATION" }
 };
 export const conversationAccess = [
   PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages,
