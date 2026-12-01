@@ -22,6 +22,7 @@ const ids = {
   admin: "100000000000000014", other: "100000000000000015"
 };
 const settings = {
+  SUPPORT_ADMINISTRATORS_ONLY: "false",
   SUPPORT_TRACKER_CHANNEL_ID: ids.tracker, SUPPORT_SCANNER_CHANNEL_ID: ids.scanner, SUPPORT_MONITOR_CHANNEL_ID: ids.monitor,
   SUPPORT_ACCOUNT_CATEGORY_ID: ids.account, SUPPORT_ACCOUNT_STAFF_ROLE_IDS: ids.accountRole,
   SUPPORT_MODERATION_CATEGORY_ID: ids.moderation, SUPPORT_MODERATION_STAFF_ROLE_IDS: ids.moderationRole,
@@ -239,7 +240,7 @@ test("a primary contact alone supports activation and a one-link contact row", a
   const panel = supportPanel(getSupportConfig(ids.guild), ids.guild);
   const contacts = panel.components.at(-1).toJSON().components;
   assert.deepEqual(contacts.map(({ label, url }) => [label, url]), [["Private contact", settings.SUPPORT_CONTACT_URL]]);
-  assert.match(panel.embeds[0].toJSON().description, /Independent escalation is unavailable/);
+  assert.doesNotMatch(panel.embeds[0].toJSON().description, /Independent escalation/);
 });
 
 for (const value of ["account", "moderation"]) {
@@ -247,8 +248,13 @@ for (const value of ["account", "moderation"]) {
     delete process.env.SUPPORT_ESCALATION_URL;
     const menu = fixture({ value });
     await handleSupportInteraction(menu.interaction);
-    assert.match(last(menu), /Independent escalation is unavailable/);
-    assert.match(last(menu), /Keep concerns about anyone with ticket access out of this ticket/);
+    assert.match(last(menu), /Discord administrators/);
+    if (value === "moderation") {
+      assert.match(last(menu), /Independent escalation is unavailable/);
+      assert.match(last(menu), /Keep concerns about anyone with ticket access out of this ticket/);
+    } else {
+      assert.doesNotMatch(last(menu), /Independent escalation/);
+    }
     assert.equal(menu.replies.at(-1).components[0].toJSON().components.length, 1);
 
     const request = fixture({ action: "open", value });
@@ -440,7 +446,7 @@ for (const value of ["account", "moderation"]) {
     const f = fixture({ value });
     await handleSupportInteraction(f.interaction);
     assert.match(last(f), new RegExp(ids[`${value}Role`]));
-    assert.match(last(f), /administrators always retain access/);
+    assert.match(last(f), /Discord administrators/);
     assert.equal(f.created.length, 0);
     const buttons = f.replies[0].components[0].toJSON().components;
     assert.equal(buttons[0].custom_id, ticketConfirmationId(value, getSupportConfig()));
@@ -555,12 +561,56 @@ test("a help desk without contact URLs omits the contact row", () => {
   delete process.env.SUPPORT_ESCALATION_URL;
   const panel = supportPanel(getSupportConfig(ids.guild), ids.guild);
   assert.equal(panel.components.length, 2);
-  assert.match(panel.embeds[0].data.description, /Independent escalation is unavailable/);
+  assert.doesNotMatch(panel.embeds[0].data.description, /Independent escalation/);
   for (const value of ["", "  "]) {
     process.env.SUPPORT_CONTACT_URL = value;
     process.env.SUPPORT_ESCALATION_URL = value;
     assert.equal(supportPanel(getSupportConfig(ids.guild), ids.guild).components.length, 2);
   }
+});
+
+test("administrator-only support uses one category with no staff role overwrite", async () => {
+  process.env.SUPPORT_ADMINISTRATORS_ONLY = "true";
+  process.env.SUPPORT_MODERATION_CATEGORY_ID = ids.account;
+  delete process.env.SUPPORT_ACCOUNT_STAFF_ROLE_IDS;
+  delete process.env.SUPPORT_MODERATION_STAFF_ROLE_IDS;
+  const f = fixture({ value: "account" });
+  await handleSupportInteraction(f.interaction);
+  assert.match(last(f), /you, TrackerBot, and Discord administrators/);
+  assert.doesNotMatch(last(f), /<@&/);
+  const open = fixture({ action: "open", value: "account" });
+  await handleSupportInteraction(open.interaction);
+  assert.deepEqual(open.created[0]?.permissionOverwrites.map(overwrite => overwrite.id), [ids.guild, ids.member, ids.bot]);
+  process.env.SUPPORT_MODERATION_CATEGORY_ID = ids.moderation;
+  assert.throws(() => getSupportConfig(ids.guild), /one shared ticket category/);
+});
+
+test("administrator-only support uses live Discord permissions instead of roles", async () => {
+  const f = fixture({ action: "reopen", type: "account", state: "closed", actor: ids.other, actorRoles: [ids.admin] });
+  process.env.SUPPORT_ADMINISTRATORS_ONLY = "true";
+  process.env.SUPPORT_MODERATION_CATEGORY_ID = ids.account;
+  delete process.env.SUPPORT_ACCOUNT_STAFF_ROLE_IDS;
+  delete process.env.SUPPORT_MODERATION_STAFF_ROLE_IDS;
+  f.ticket.permissionOverwrites.cache.delete(ids.accountRole);
+  const currentMember = { ...f.member, permissions: { has: () => false } };
+  f.guild.members.fetch = async () => currentMember;
+  await handleSupportInteraction(f.interaction);
+  assert.match(last(f), /Only Discord administrators/);
+  assert.equal(f.edits.length, 0);
+  f.interaction.member.permissions.has = () => false;
+  currentMember.roles = { cache: new Collection() };
+  currentMember.permissions.has = permission => permission === P.Administrator;
+  await handleSupportInteraction(f.interaction);
+  assert.match(last(f), /Ticket open/);
+
+  const admin = fixture();
+  await executeSupport(admin.interaction);
+  assert.equal(admin.publicMessages.length, 1);
+  const roleOnly = fixture({ actorRoles: [ids.admin] });
+  roleOnly.member.permissions.has = () => false;
+  await executeSupport(roleOnly.interaction);
+  assert.equal(roleOnly.publicMessages.length, 0);
+  assert.match(last(roleOnly), /Discord Administrator/);
 });
 
 test("both private help options can use one category and the same admin role", async () => {
@@ -869,7 +919,7 @@ test("panel payload is SDK-valid, contains five choices, and bot-independent fal
   assert.deepEqual(rows[0].components[0].options.map(option => option.value), ["tracker", "scanner", "monitor", "account", "moderation"]);
   assert.equal(rows.slice(1).flatMap(row => row.components).length, 6);
   assert.ok(rows.slice(1).flatMap(row => row.components).every(button => button.style === 5 && button.url.startsWith("https://")));
-  assert.ok(payload.embeds[0].toJSON().description.includes("offline"));
+  assert.match(payload.embeds[0].toJSON().description, /private ticket for account or moderation help/);
 });
 
 test("support check is private and never publishes", async () => {

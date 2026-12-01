@@ -286,20 +286,23 @@ Handle removal requests from X or the account owner within
 
 The optional help desk provides three public-help routes and two private ticket
 options (account/progress and harassment/unwanted DMs). Both can use one admin
-queue when the category and staff role IDs match. Use `/support check` for
+queue when the category and staff role IDs match. Set `SUPPORT_ADMINISTRATORS_ONLY=true`
+and use the same category for both options to give ticket access and help-desk
+management to Discord administrators without a TrackerBot role. Use `/support check` for
 the private setup checklist, then `/support activate` to switch the old ticket
 button to account support. Use `/support panel` to preview and publish the menu
 in the current channel, or update an existing panel with `message_id`. Product,
 bug, and any configured contact links work without the bot. Members see the intended
 ticket audience before opening a channel.
 
-New tickets retain their history when closed. Requesters or members of the configured
-queue staff roles can close; only members of those roles can reopen. Buttons survive restarts;
+New tickets retain their history when closed. Requesters can close their own tickets.
+Queue staff can close or reopen tickets. In administrator-only mode, Discord
+administrators act as queue staff. Buttons survive restarts;
 `/ticket close` and `/ticket reopen` also work if the opening message was not
 delivered. No transcript export, automatic deletion, or onboarding edits are added.
 Discord administrators inherently retain access; do not promise anonymity from them.
 
-Activation requires the destinations and staff roles. Both contact links are
+Activation requires the destinations and either staff roles or administrator-only mode. Both contact links are
 optional. The old ticket button
 keeps using the legacy route during setup. Once activated, broken configuration
 blocks new tickets until setup is repaired. Activation persists in the Discord
@@ -370,9 +373,9 @@ reorganize the server or alter existing category permissions.
 | `/tt resources [private] [reply_to]` | Share maintained website guides and community tools. |
 | `/tt help` | Private command guide, available to every member. |
 | `/support check` | Admin-only private help-desk status, setup blockers, and next action. |
-| `/support activate` | Recheck setup and switch the old ticket button to the help desk. Requires Discord Administrator and a configured TrackerBot admin role. |
+| `/support activate` | Recheck setup and switch the old ticket button to the help desk. Requires Discord Administrator and, in role-based mode, a configured TrackerBot admin role. |
 | `/support panel [message_id]` | Admin-only preview to publish/update a help-desk panel in this channel. |
-| `/ticket close` / `/ticket reopen` | Retain a managed ticket's history; reopening requires membership in its configured queue staff roles. |
+| `/ticket close` / `/ticket reopen` | Retain a managed ticket's history; reopening requires queue staff membership or, in administrator-only mode, Discord Administrator. |
 | `/message content [title] [reply_to] [preview]` | Admin-only announcement/reply; defaults to a private Send/Cancel preview. Optional title sends a styled embed; otherwise plain text. |
 | `/channel purge count` | Confirm deletion of **up to 1–1000** recent messages, not an unbounded channel wipe. Discord skips messages over 14 days old. |
 | `/channel archive` | Confirm staff-only text-channel archiving for audit, retaining history. |

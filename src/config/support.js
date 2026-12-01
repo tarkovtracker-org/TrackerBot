@@ -23,6 +23,8 @@ export const ticketBotAccess = [...ticketBotOverwriteAccess, PermissionFlagsBits
 
 export class SupportConfigurationError extends Error {}
 
+export const isSupportAdministratorsOnly = () => process.env.SUPPORT_ADMINISTRATORS_ONLY === "true";
+
 function id(value, name) {
   if (!/^\d{17,20}$/.test(value ?? "")) throw new SupportConfigurationError(`Configure valid Discord IDs in ${name}.`);
   return value;
@@ -126,12 +128,15 @@ function readSupportConfig(guildId) {
   const products = Object.fromEntries(Object.entries(supportProducts).map(([key, value]) =>
     [key, { ...value, channelId: read(() => supportDestinationId(guildId, key, value.env)) }]
   ));
+  const administratorsOnly = isSupportAdministratorsOnly();
   const tickets = Object.fromEntries(Object.entries(supportTicketTypes).map(([key, value]) =>
     [key, { ...value, categoryId: read(() => supportDestinationId(guildId, key, `${value.prefix}_CATEGORY_ID`)),
-      roleIds: read(() => staffRoleIds(value.prefix)) ?? [] }]
+      administratorsOnly, roleIds: administratorsOnly ? [] : read(() => staffRoleIds(value.prefix)) ?? [] }]
   ));
   const sharedCategory = tickets.account.categoryId && tickets.account.categoryId === tickets.moderation.categoryId;
-  if (sharedCategory && !sameStaffRoles(tickets.account.roleIds, tickets.moderation.roleIds)) {
+  if (administratorsOnly && !sharedCategory) {
+    problems.push("Administrator-only support requires one shared ticket category.");
+  } else if (!administratorsOnly && sharedCategory && !sameStaffRoles(tickets.account.roleIds, tickets.moderation.roleIds)) {
     problems.push("A shared admin ticket category requires identical account and moderation staff role IDs.");
   } else if (!sharedCategory && tickets.account.roleIds.some(roleId => tickets.moderation.roleIds.includes(roleId))) {
     problems.push("Account and moderation support need non-overlapping staff roles.");
@@ -194,12 +199,15 @@ export async function loadSupportTicket(guild, channelId) {
   if (channel.parentId !== getDestinationId(guild.id, key)
       && channel.parentId !== getPreviousTicketParent(guild.id, key, channel.id)) return null;
   const type = supportTicketTypes[metadata.type];
-  const ticket = { ...type, roleIds: staffRoleIds(type.prefix) };
+  const administratorsOnly = isSupportAdministratorsOnly();
+  const ticket = { ...type, administratorsOnly, roleIds: administratorsOnly ? [] : staffRoleIds(type.prefix) };
   const other = metadata.type === "account" ? supportTicketTypes.moderation : supportTicketTypes.account;
   const currentCategory = getDestinationId(guild.id, key);
   const otherCategory = getDestinationId(guild.id, metadata.type === "account" ? "support-moderation" : "support-account");
   const sharedCategory = currentCategory && currentCategory === otherCategory;
-  if (sharedCategory) {
+  if (administratorsOnly) {
+    if (!sharedCategory) throw new SupportConfigurationError("Administrator-only support requires one shared ticket category.");
+  } else if (sharedCategory) {
     if (!hasMatchingSupportStaff()) throw new SupportConfigurationError("A shared admin ticket category requires identical staff role IDs.");
   } else if ((process.env[`${other.prefix}_STAFF_ROLE_IDS`] ?? "").split(",").some(roleId => ticket.roleIds.includes(roleId.trim()))) {
     throw new SupportConfigurationError("Account and moderation support need non-overlapping staff roles.");

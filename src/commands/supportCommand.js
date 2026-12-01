@@ -1,7 +1,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, MessageFlags, PermissionFlagsBits, StringSelectMenuBuilder } from "discord.js";
 import { hasAdminRole } from "../config/constants.js";
 import { activateSupport, isSupportActivationBlocked, isSupportActive, withDestinationReadLock } from "../config/destinations.js";
-import { loadSupportContext, SupportConfigurationError, supportMenuId } from "../config/support.js";
+import { isSupportAdministratorsOnly, loadSupportContext, SupportConfigurationError, supportMenuId } from "../config/support.js";
 import { createCardEmbed } from "../utils/cardEmbed.js";
 import { noMentions } from "../utils/messageReply.js";
 
@@ -12,13 +12,10 @@ export function supportPanel(config, guildId) {
   const link = (label, url) => new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(label).setURL(url);
   const contactButtons = new ActionRowBuilder();
   if (config.contactUrl) contactButtons.addComponents(link("Private contact", config.contactUrl));
-  const escalationNotice = config.escalationUrl
-    ? "Use Alternative contact if your concern involves someone who handles tickets."
-    : "Independent escalation is unavailable. Keep concerns about ticket staff out of tickets they can access.";
   if (config.escalationUrl) contactButtons.addComponents(link("Alternative contact", config.escalationUrl));
   return {
     embeds: [createCardEmbed({ title: "How can we help?",
-      description: `Choose a tool for public help, or request a private ticket for account or moderation help. Ticket access is explained before you open one. Never post passwords, tokens, or personal evidence here.\n\nThe links below work even when the bot is offline. ${escalationNotice} Discord administrators inherently retain ticket access.` })],
+      description: "Choose a product for public help, or open a private ticket for account or moderation help." })],
     components: [
       new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(supportMenuId)
         .setPlaceholder("What do you need help with?").addOptions(
@@ -36,6 +33,12 @@ export function supportPanel(config, guildId) {
 
 async function requireAdmin(interaction, activate = false) {
   const member = await interaction.guild.members.fetch({ user: interaction.user.id, force: true });
+  if (isSupportAdministratorsOnly()) {
+    if (!member.permissions.has(PermissionFlagsBits.Administrator)) {
+      throw new SupportConfigurationError("This command requires Discord Administrator permission.");
+    }
+    return;
+  }
   if (!hasAdminRole(member.roles.cache)) throw new SupportConfigurationError("This command requires a configured TrackerBot admin role.");
   if (activate && !member.permissions.has(PermissionFlagsBits.Administrator)) {
     throw new SupportConfigurationError("Activating the help desk also requires Discord Administrator.");

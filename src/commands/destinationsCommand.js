@@ -4,7 +4,7 @@ import {
   getPreviousTickets, ticketDestinationKeys, updateDestination, withDestinationReadLock
 } from "../config/destinations.js";
 import { getNikitaXFeedConfig } from "../config/env.js";
-import { hasMatchingSupportStaff, hasOverlappingSupportStaff, parseTicketTopic } from "../config/support.js";
+import { hasMatchingSupportStaff, hasOverlappingSupportStaff, isSupportAdministratorsOnly, parseTicketTopic } from "../config/support.js";
 import { ensureHoneypotMessage, removeHoneypotWarnings } from "../handlers/honeypotHandler.js";
 import { noMentions } from "../utils/messageReply.js";
 
@@ -110,10 +110,11 @@ export async function editDestination(interaction, key, id, confirmed) {
         if (otherHistory && !sharedCategory) {
           throw new DestinationError("Account and moderation tickets require separate categories.");
         }
-        if (sharedCategory && !hasMatchingSupportStaff()) {
+        const administratorsOnly = isSupportAdministratorsOnly();
+        if (!administratorsOnly && sharedCategory && !hasMatchingSupportStaff()) {
           throw new DestinationError("A shared admin ticket category requires identical account and moderation staff role IDs.");
         }
-        if (!sharedCategory && current && current === configured[other] && hasOverlappingSupportStaff()) {
+        if (!administratorsOnly && !sharedCategory && current && current === configured[other] && hasOverlappingSupportStaff()) {
           throw new DestinationError("Configure non-overlapping staff roles before splitting the shared ticket category.");
         }
       }
