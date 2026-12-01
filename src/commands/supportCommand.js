@@ -8,20 +8,18 @@ import { noMentions } from "../utils/messageReply.js";
 const panelOperations = new Set();
 
 export function supportPanel(config) {
-  const products = Object.entries(config.products);
+  const options = [...Object.entries(config.products), ...Object.entries(config.tickets)]
+    .map(([value, { label, description }]) => ({ label, description, value }));
   const fields = [];
   if (config.contactUrl) fields.push({ name: "Private contact", value: `<${config.contactUrl}>` });
   if (config.escalationUrl) fields.push({ name: "Alternative contact", value: `<${config.escalationUrl}>` });
   return {
     embeds: [createCardEmbed({ title: "How can we help?",
-      description: "**Public help** — For general questions and how-to help, choose a product below.\n\n**Private tickets** — Use tickets for issues that can’t be discussed publicly. Staff will close tickets that can be answered in public.",
+      description: "Use private tickets for issues that can’t be discussed publicly. Staff will close tickets that can be answered in public.",
       fields })],
     components: [
       new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(supportMenuId)
-        .setPlaceholder("What do you need help with?").addOptions(
-          ...products.map(([value, product]) => ({ label: product.label, description: "Go to the public Discord help channel", value })),
-          ...Object.entries(config.tickets).map(([value, ticket]) => ({ label: ticket.label, value }))
-        ))
+        .setPlaceholder("What do you need help with?").addOptions(options))
     ], allowedMentions: noMentions
   };
 }

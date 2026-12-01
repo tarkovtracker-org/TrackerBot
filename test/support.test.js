@@ -484,7 +484,7 @@ for (const value of ["unknown", "__proto__", "constructor"]) {
 test("legacy create_ticket uses the privacy disclosure when new support is configured", async () => {
   const f = fixture({ action: "legacy" });
   await handleSupportInteraction(f.interaction);
-  assert.match(last(f), /Account/);
+  assert.match(last(f), /^TarkovTracker\.org account \/ lost progress/);
   assert.equal(f.created.length, 0);
   delete process.env.SUPPORT_ACCOUNT_CATEGORY_ID;
   await handleSupportInteraction(f.interaction);
@@ -915,14 +915,18 @@ test("the panel has one dropdown with five choices and no button rows", () => {
   const payload = supportPanel(getSupportConfig());
   const rows = payload.components.map(row => row.toJSON());
   assert.equal(rows[0].components[0].custom_id, supportMenuId);
-  assert.deepEqual(rows[0].components[0].options.map(option => option.value), ["tracker", "scanner", "monitor", "account", "moderation"]);
+  assert.deepEqual(rows[0].components[0].options.map(({ value, label, description }) => [value, label, description]), [
+    ["tracker", "TarkovTracker.org", "General questions or help with TarkovTracker.org"],
+    ["scanner", "RatScanner", "General questions or help with RatScanner"],
+    ["monitor", "TarkovMonitor", "Help with the TarkovTracker integration in TarkovMonitor"],
+    ["account", "TarkovTracker.org account / lost progress", "Private help with your TarkovTracker.org account or progress"],
+    ["moderation", "Server harassment / unwanted DMs", "Report harassment here or unwanted DMs related to this server"]
+  ]);
   assert.equal(rows.length, 1);
   assert.equal(rows[0].components.length, 1);
-  assert.deepEqual(rows[0].components[0].options.slice(0, 3).map(option => option.description),
-    Array(3).fill("Go to the public Discord help channel"));
   assert.equal(payload.embeds[0].toJSON().fields.length, 2);
   const description = payload.embeds[0].toJSON().description;
-  assert.match(description, /For general questions and how-to help, choose a product below/);
+  assert.doesNotMatch(description, /Public help/);
   assert.match(description, /issues that can’t be discussed publicly/);
   assert.match(description, /Staff will close tickets that can be answered in public/);
 });

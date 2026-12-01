@@ -6,13 +6,15 @@ import { supportLinks } from "./preferences.js";
 
 export const supportMenuId = "support:route:v1";
 export const supportProducts = {
-  tracker: { label: "TarkovTracker.org", env: "SUPPORT_TRACKER_CHANNEL_ID" },
-  scanner: { label: "RatScanner", env: "SUPPORT_SCANNER_CHANNEL_ID" },
-  monitor: { label: "TarkovMonitor", env: "SUPPORT_MONITOR_CHANNEL_ID" }
+  tracker: { label: "TarkovTracker.org", description: "General questions or help with TarkovTracker.org", env: "SUPPORT_TRACKER_CHANNEL_ID" },
+  scanner: { label: "RatScanner", description: "General questions or help with RatScanner", env: "SUPPORT_SCANNER_CHANNEL_ID" },
+  monitor: { label: "TarkovMonitor", description: "Help with the TarkovTracker integration in TarkovMonitor", env: "SUPPORT_MONITOR_CHANNEL_ID" }
 };
 export const supportTicketTypes = {
-  account: { label: "Account / lost progress", prefix: "SUPPORT_ACCOUNT" },
-  moderation: { label: "Harassment / unwanted DMs", prefix: "SUPPORT_MODERATION" }
+  account: { label: "TarkovTracker.org account / lost progress",
+    description: "Private help with your TarkovTracker.org account or progress", prefix: "SUPPORT_ACCOUNT" },
+  moderation: { label: "Server harassment / unwanted DMs",
+    description: "Report harassment here or unwanted DMs related to this server", prefix: "SUPPORT_MODERATION" }
 };
 export const conversationAccess = [
   PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages,
