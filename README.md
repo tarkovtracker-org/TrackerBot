@@ -289,8 +289,8 @@ options (account/progress and harassment/unwanted DMs). Both can use one admin
 queue when the category and staff role IDs match. Use `/support check` for
 the private setup checklist, then `/support activate` to switch the old ticket
 button to account support. Use `/support panel` to preview and publish the menu
-in the current channel, or update an existing panel with `message_id`. Permanent
-contact, product, and bug links work without the bot. Members see the intended
+in the current channel, or update an existing panel with `message_id`. Product,
+bug, and any configured contact links work without the bot. Members see the intended
 ticket audience before opening a channel.
 
 New tickets retain their history when closed. Requesters or members of the configured

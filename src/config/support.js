@@ -73,7 +73,7 @@ async function assessExistingHelpDesk(guild) {
 function contactUrl(guildId, key) {
   const { env, parse } = supportLinks[key];
   const value = getPreference(guildId, key);
-  if (value === undefined || (!value && key === "escalation")) return undefined;
+  if (!value) return undefined;
   const url = parse(value);
   if (!url) throw new SupportConfigurationError(`Set an HTTPS private-contact link with \`/config edit setting:${key} action:set url:<https-link>\` or configure ${env} on the host.`);
   return url;
@@ -95,6 +95,11 @@ export function hasMatchingSupportStaff() {
     if (!(error instanceof SupportConfigurationError)) throw error;
     return false;
   }
+}
+
+export function hasOverlappingSupportStaff() {
+  const account = new Set((process.env.SUPPORT_ACCOUNT_STAFF_ROLE_IDS ?? "").split(",").map(roleId => roleId.trim()).filter(Boolean));
+  return (process.env.SUPPORT_MODERATION_STAFF_ROLE_IDS ?? "").split(",").some(roleId => account.has(roleId.trim()));
 }
 
 function validateStaffRoles(guildId, roles, ticket) {
@@ -201,17 +206,16 @@ export async function loadSupportTicket(guild, channelId) {
   }
   const [roles, bot] = await Promise.all([guild.roles.fetch(), guild.members.fetchMe({ force: true })]);
   validateStaffRoles(guild.id, roles, ticket);
-  if (sharedCategory) {
-    // Close/reopen replaces overwrites, so verify the full visibility audience first.
-    const view = PermissionFlagsBits.ViewChannel;
-    const existing = [...channel.permissionOverwrites.cache.values()].filter(overwrite => overwrite.allow.has(view) || overwrite.deny.has(view));
-    const expected = ticketOverwrites(guild.id, bot.id, ticket, metadata.ownerId, metadata.state);
-    if (existing.length !== expected.length || !expected.every(overwrite => {
-      const actual = channel.permissionOverwrites.cache.get(overwrite.id);
-      return actual?.type === overwrite.type && actual.allow.has(view) === (overwrite.allow?.includes(view) ?? false)
-        && actual.deny.has(view) === (overwrite.deny?.includes(view) ?? false);
-    })) throw new SupportConfigurationError("Existing ticket visibility differs from the shared admin queue.");
-  }
+  // Close/reopen replaces overwrites. Require the same visibility even after a queue moves or splits.
+  const view = PermissionFlagsBits.ViewChannel;
+  const overwrites = channel.permissionOverwrites.cache;
+  const existing = [...overwrites.values()].filter(overwrite => overwrite.allow.has(view) || overwrite.deny.has(view));
+  const expected = ticketOverwrites(guild.id, bot.id, ticket, metadata.ownerId, metadata.state);
+  if (existing.length !== expected.length || !expected.every(overwrite => {
+    const actual = overwrites.get(overwrite.id);
+    return actual?.type === overwrite.type && actual.allow.has(view) === (overwrite.allow?.includes(view) ?? false)
+      && actual.deny.has(view) === (overwrite.deny?.includes(view) ?? false);
+  })) throw new SupportConfigurationError("Existing ticket visibility differs from its configured queue.");
   return { channel, metadata, ticket, bot };
 }
 

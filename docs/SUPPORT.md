@@ -29,9 +29,10 @@ Use IDs from the same guild. To share one admin queue, set both ticket
 destinations to the same category and configure identical staff role lists. To
 keep queues separate, use separate categories and non-overlapping role lists.
 Staff lists must be nonempty and use existing non-managed roles. `@everyone` and
-empty comma-separated items are rejected. Audiences on existing tickets are
-preserved when switching to a shared queue. Review their permissions before
-closing or reopening tickets whose staff differ from the shared queue.
+empty comma-separated items are rejected. Set non-overlapping staff roles on
+the host before splitting a shared category. The bot refuses to close or reopen
+existing tickets when their visibility differs from the configured queue.
+Reconcile ticket permissions with the intended audience before retrying.
 Review queue staff and configured contact memberships before launch.
 Contact links are deliberately public; never put credentials in them. The bot
 validates URL shape, not the identity, availability, or independence of contacts.
@@ -128,10 +129,10 @@ closed metadata and explicit overwrites: the requester keeps read access but is
 denied sending and thread creation. Staff retain access for follow-up notes.
 Only members of that queue's current configured staff roles can reopen it; cached interaction roles
 and unrelated support/admin roles do not authorize bot lifecycle actions. Discord
-administrators still have their inherent manual powers. Lifecycle changes apply
-the **current configured staff list**, replacing extra channel overwrites; review
-outstanding tickets before changing staff settings. No topic edit or permission
-change is made for an already-open/closed action.
+administrators still have their inherent manual powers. Lifecycle changes replace
+channel overwrites only after verifying that the existing visibility matches the
+configured audience. This check covers historical ticket destinations. An
+already-open or already-closed action leaves the ticket unchanged.
 
 Buttons on the opening message and `/ticket close` / `/ticket reopen` use the same
 runtime checks. The slash commands recover lifecycle access if the opening notice
