@@ -138,6 +138,17 @@ function fixture({ actor = ids.member, actorRoles = [], action = "menu", value =
 }
 const last = f => f.replies.at(-1)?.content;
 
+function addTrackerLog(fixture, entries) {
+  fixture.channels.set(ids.log, {
+    id: ids.log, guildId: ids.guild, type: ChannelType.GuildText,
+    permissionOverwrites: { cache: new Collection([[ids.guild,
+      { id: ids.guild, deny: new PermissionsBitField(P.ViewChannel) }]]) },
+    permissionsFor: () => new PermissionsBitField([P.ViewChannel, P.SendMessages]),
+    async send(payload) { entries.push(payload); }
+  });
+  return fixture;
+}
+
 test("the old button creates legacy tickets during setup and opens the private queue after activation", async () => {
   const legacyCategory = "100000000000000050";
   const draftFile = `${settingsFile}.draft`;
@@ -148,11 +159,18 @@ test("the old button creates legacy tickets during setup and opens the private q
   let handle;
   registerInteractionHandler({ on: (_event, callback) => { handle = callback; } });
   async function openLegacyTicket() {
-    const f = fixture({ action: "legacy" });
+    const entries = [];
+    process.env.TRACKER_LOG_CHANNEL_ID = ids.log;
+    const f = addTrackerLog(fixture({ action: "legacy" }), entries);
     f.channels.set(legacyCategory, { id: legacyCategory, type: ChannelType.GuildCategory });
     await handle(f.interaction);
-    assert.equal(f.created[0]?.parent, legacyCategory);
-    assert.equal(f.created[0]?.topic, `Ticket for ${ids.member}`);
+    await handle(f.interaction);
+    assert.equal(f.created.length, 1);
+    assert.equal(f.created[0].parent, legacyCategory);
+    assert.equal(f.created[0].topic, `Ticket for ${ids.member}`);
+    assert.equal(entries.length, 1);
+    assert.ok(entries[0].content.startsWith(`**Ticket opened** · <#${ids.ticket}> · Legacy ticket · by <@${ids.member}>`));
+    assert.deepEqual(entries[0].allowedMentions, { parse: [], repliedUser: false });
   }
   await openLegacyTicket();
   process.env.SUPPORT_TRACKER_CHANNEL_ID = ids.tracker;
@@ -489,17 +507,7 @@ for (const value of ["unknown", "__proto__", "constructor"]) {
 test("ticket activity logs successful mutations without ticket contents or notification pings", async () => {
   process.env.TRACKER_LOG_CHANNEL_ID = ids.log;
   const entries = [];
-  const fixtureWithLog = options => {
-    const f = fixture(options);
-    f.channels.set(ids.log, {
-      id: ids.log, guildId: ids.guild, type: ChannelType.GuildText,
-      permissionOverwrites: { cache: new Collection([[ids.guild,
-        { id: ids.guild, deny: new PermissionsBitField(P.ViewChannel) }]]) },
-      permissionsFor: () => new PermissionsBitField([P.ViewChannel, P.SendMessages]),
-      async send(payload) { entries.push(payload); }
-    });
-    return f;
-  };
+  const fixtureWithLog = options => addTrackerLog(fixture(options), entries);
   const f = fixtureWithLog({ action: "open", value: "account" });
   await handleSupportInteraction(f.interaction);
   await handleSupportInteraction(f.interaction);

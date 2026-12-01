@@ -1,6 +1,7 @@
 import { ChannelType, PermissionFlagsBits, MessageFlags } from "discord.js";
 import { reactionRoleNameMap, getTicketStaffRoleIds, getNotificationRoleId, isSafeNotificationRole } from "../config/constants.js";
 import { createCardEmbed } from "../utils/cardEmbed.js";
+import { writeTrackerLog } from "../services/trackerLog.js";
 import { getDestinationId, getPreviousTicketParent, isSupportActivationBlocked, isSupportActive, withDestinationReadLock } from "../config/destinations.js";
 
 const colors = {
@@ -181,6 +182,7 @@ async function handleTicketCreation(interaction) {
       permissionOverwrites: overwrites
     });
 
+    await writeTrackerLog(guild, "Ticket opened", `<#${ticketChannel.id}> · Legacy ticket · by <@${member.id}>`);
     await ticketChannel.send(
       {
         embeds: [
