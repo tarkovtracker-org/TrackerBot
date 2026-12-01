@@ -4,6 +4,7 @@ import { isSafeNotificationRole } from "../config/constants.js";
 import { notificationRoles, supportLinks } from "../config/preferences.js";
 import { noMentions } from "../utils/messageReply.js";
 import { editDestination, listDestinations } from "./destinationsCommand.js";
+import { writeTrackerLog } from "../services/trackerLog.js";
 
 const sections = {
   destinations: { label: "Destinations", input: "channel", settings: destinations },
@@ -96,6 +97,8 @@ export async function executeConfig(interaction) {
         }
       }
     });
+    const change = value === null ? "reset to default" : input === "role" ? `set to <@&${value}>` : "link updated";
+    await writeTrackerLog(guild, "Setting changed", `${label} · ${change} · by <@${interaction.user.id}>`);
     const status = durable ? "" : " TrackerBot could not confirm it will survive a crash.";
     await interaction.editReply({ content: `${label} ${value === null ? "reset to its default" : "saved"}.${status}`,
       allowedMentions: noMentions });

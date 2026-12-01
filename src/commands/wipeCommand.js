@@ -7,6 +7,7 @@ import {
 } from "discord.js";
 import { createCardEmbed } from "../utils/cardEmbed.js";
 import { hasAdminRole } from "../config/constants.js";
+import { getTrackerLogChannelId, writeTrackerLog } from "../services/trackerLog.js";
 
 const colors = {
   success: 0x4ade80,
@@ -45,6 +46,11 @@ export async function executeWipe(interaction) {
       ],
       flags: MessageFlags.Ephemeral
     });
+    return;
+  }
+
+  if (channel.id === getTrackerLogChannelId()) {
+    await interaction.reply({ content: "The TrackerBot log cannot be purged.", flags: MessageFlags.Ephemeral });
     return;
   }
 
@@ -87,6 +93,7 @@ export async function executeWipe(interaction) {
     (i.customId === "confirm_wipe" || i.customId === "cancel_wipe");
 
   let totalDeleted = 0;
+  let completed = false;
   try {
     const reply = await interaction.fetchReply();
     const buttonInteraction = await reply.awaitMessageComponent({
@@ -143,6 +150,7 @@ export async function executeWipe(interaction) {
     }
 
     const hitCap = batches >= MAX_DELETE_BATCHES;
+    completed = true;
     await interaction.editReply({
       embeds: [
         createCardEmbed({
@@ -180,5 +188,10 @@ export async function executeWipe(interaction) {
       ],
       components: []
     }).catch(() => {});
+  } finally {
+    if (totalDeleted > 0) {
+      await writeTrackerLog(interaction.guild, completed ? "Messages purged" : "Purge incomplete",
+        `${totalDeleted} deleted in <#${channel.id}> · by <@${interaction.user.id}>`);
+    }
   }
 }

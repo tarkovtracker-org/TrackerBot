@@ -228,10 +228,11 @@ including during deploys. See the [Coolify storage guide](https://coolify.io/doc
 | Public help for TarkovTracker, RatScanner, TarkovMonitor | One text channel per product |
 | Channel archives, legacy tickets, account tickets, moderation tickets | A category for each destination |
 
-Set `MEMBER_LOG_CHANNEL_ID` on the bot host for a private Discord administrator
-log of joins and leaves. Deny `@everyone` View Channel and give TrackerBot view
-and send access. The bot skips logging if another role or member has a view
-grant. Clear the welcome destination to use only the private log.
+Set `TRACKER_LOG_CHANNEL_ID` on the bot host for a private Discord administrator
+log of joins, leaves, ticket lifecycle events, moderation actions, and configuration
+changes. Deny `@everyone` View Channel and give TrackerBot view and send access. The bot skips logging if another role or member has a view
+grant. Clear the welcome destination to use only the private log. Entries omit
+ticket contents, deleted message text, and configured URLs.
 
 Changing a ticket category routes new tickets there. Previously managed tickets
 can still be closed or reopened in their original category. The honeypot must use

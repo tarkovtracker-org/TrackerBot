@@ -3,6 +3,7 @@ import { adminRoles, hasAdminRole } from "../config/constants.js";
 import { createCardEmbed } from "../utils/cardEmbed.js";
 import { noMentions } from "../utils/messageReply.js";
 import { getAffectedBotFeatures, getDestinationId, withDestinationReadLock } from "../config/destinations.js";
+import { getTrackerLogChannelId, writeTrackerLog } from "../services/trackerLog.js";
 
 function archiveCategory(guildId, channels) {
   const id = getDestinationId(guildId, "archive");
@@ -17,6 +18,10 @@ export async function executeArchive(interaction) {
   }
   if (interaction.channel?.type !== ChannelType.GuildText) {
     await interaction.reply({ content: "Only server text channels can be archived.", flags: MessageFlags.Ephemeral });
+    return;
+  }
+  if (interaction.channel.id === getTrackerLogChannelId()) {
+    await interaction.reply({ content: "The TrackerBot log cannot be archived.", flags: MessageFlags.Ephemeral });
     return;
   }
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
@@ -93,6 +98,8 @@ export async function executeArchive(interaction) {
       await interaction.editReply({ content: abortReason, embeds: [], components: [] });
       return;
     }
+    await writeTrackerLog(guild, "Channel archived",
+      `<#${interaction.channelId}> · by <@${interaction.user.id}>`);
     await interaction.editReply({ content: "Channel archived for staff review. History was retained; no messages were deleted.", embeds: [], components: [] }).catch(err => {
       console.warn("Archive applied but confirmation notice failed", { code: err.code ?? "unknown" });
     });

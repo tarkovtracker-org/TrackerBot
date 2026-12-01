@@ -3,6 +3,7 @@ import { loadSupportContext, loadSupportTicket, parseTicketTopic, supportMenuId,
 import { createCardEmbed } from "../utils/cardEmbed.js";
 import { getPreviousTicketParent, isSupportActivationBlocked, isSupportActive, withDestinationReadLock } from "../config/destinations.js";
 import { noMentions } from "../utils/messageReply.js";
+import { writeTrackerLog } from "../services/trackerLog.js";
 
 const operations = new Set();
 const bugUrl = "https://github.com/tarkovtracker-org/TarkovTracker/issues/new/choose";
@@ -74,6 +75,8 @@ export async function handleSupportInteraction(interaction) {
           permissionOverwrites: ticketOverwrites(interaction.guildId, bot.id, ticket, interaction.user.id, "open"),
           reason: "Member requested private support"
         });
+        await writeTrackerLog(interaction.guild, "Ticket opened",
+          `<#${created.id}> · ${ticket.label} · by <@${interaction.user.id}>`);
         const escalationNotice = config.escalationUrl
           ? `Alternative private contact: ${config.escalationUrl}`
           : escalationUnavailable;
@@ -163,6 +166,8 @@ export async function handleSupportInteraction(interaction) {
       permissionOverwrites: ticketOverwrites(interaction.guildId, bot.id, ticket, metadata.ownerId, state),
       reason: `Support ticket ${state}`
     });
+    await writeTrackerLog(interaction.guild, state === "closed" ? "Ticket closed" : "Ticket reopened",
+      `<#${channel.id}> · by <@${interaction.user.id}>`);
     await interaction.editReply({ content: `Ticket ${state}. History retained; ${state === "closed" ? "the requester can still read it but cannot send messages. Staff can reopen it." : "the requester can send messages again."}` })
       .catch(err => console.warn("Support lifecycle confirmation failed", { code: err?.code ?? "unknown" }));
   } catch (err) {

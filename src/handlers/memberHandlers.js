@@ -1,7 +1,7 @@
-import { ChannelType, Events, PermissionFlagsBits, escapeMarkdown } from "discord.js";
+import { Events, escapeMarkdown } from "discord.js";
 import { getRequiredEnv } from "../config/env.js";
-import { getDestinationId, isDiscordId } from "../config/destinations.js";
-import { noMentions } from "../utils/messageReply.js";
+import { getDestinationId } from "../config/destinations.js";
+import { getTrackerLogChannelId, writeTrackerLog } from "../services/trackerLog.js";
 
 // In-memory map of guild and member to the original welcome channel and message IDs.
 // Limitation: on bot restart this map is empty, so welcome messages for
@@ -28,37 +28,14 @@ export function registerMemberHandlers(client) {
     }
   });
 
-  const logChannelId = process.env.MEMBER_LOG_CHANNEL_ID?.trim();
-  if (!isDiscordId(logChannelId)) return;
-  client.on(Events.GuildMemberAdd, member => recordMemberEvent(member, logChannelId, "Joined"));
-  client.on(Events.GuildMemberRemove, member => recordMemberEvent(member, logChannelId, "Left"));
+  if (!getTrackerLogChannelId()) return;
+  client.on(Events.GuildMemberAdd, member => recordMemberEvent(member, "Joined", member.joinedTimestamp ?? Date.now()));
+  client.on(Events.GuildMemberRemove, member => recordMemberEvent(member, "Left"));
 }
 
-async function recordMemberEvent(member, channelId, action) {
-  const { guild, id } = member;
-  try {
-    const channel = await guild.channels.fetch(channelId, { force: true });
-    if (channel?.guildId !== guild.id || channel.type !== ChannelType.GuildText) return;
-
-    const bot = guild.members.me ?? await guild.members.fetchMe();
-    const view = PermissionFlagsBits.ViewChannel;
-    const overwrites = channel.permissionOverwrites.cache;
-    const privateToAdministrators = overwrites.get(guild.id)?.deny.has(view)
-      && !overwrites.some(overwrite => overwrite.id !== bot.id && overwrite.allow?.has(view));
-    if (!privateToAdministrators || !channel.permissionsFor(bot)?.has([view, PermissionFlagsBits.SendMessages])) {
-      console.warn("Member log channel must be private to Discord administrators and accessible to TrackerBot.", { channelId });
-      return;
-    }
-
-    const username = member.user?.username ? escapeMarkdown(member.user.username) : "Unknown account";
-    const eventTime = action === "Joined" ? member.joinedTimestamp ?? Date.now() : Date.now();
-    await channel.send({
-      content: `**${action}** · ${username} · \`${id}\` · <t:${Math.floor(eventTime / 1000)}:f>`,
-      allowedMentions: noMentions
-    });
-  } catch (error) {
-    if (error?.code !== 10003) console.warn("Could not write member log.", { channelId, code: error?.code ?? "unknown" });
-  }
+function recordMemberEvent(member, action, timestamp) {
+  const username = member.user?.username ? escapeMarkdown(member.user.username) : "Unknown account";
+  return writeTrackerLog(member.guild, action, `${username} · \`${member.id}\``, timestamp);
 }
 
 async function assignJoinRoles(member) {

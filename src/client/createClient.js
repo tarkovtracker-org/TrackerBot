@@ -1,4 +1,5 @@
 import { Client, GatewayIntentBits, Partials } from "discord.js";
+import { getTrackerLogChannelId } from "../services/trackerLog.js";
 
 export function createClient() {
   return new Client({
@@ -8,6 +9,6 @@ export function createClient() {
       GatewayIntentBits.GuildMessages,
       GatewayIntentBits.MessageContent
     ],
-    partials: process.env.MEMBER_LOG_CHANNEL_ID?.trim() ? [Partials.Channel, Partials.GuildMember] : [Partials.Channel]
+    partials: getTrackerLogChannelId() ? [Partials.Channel, Partials.GuildMember] : [Partials.Channel]
   });
 }

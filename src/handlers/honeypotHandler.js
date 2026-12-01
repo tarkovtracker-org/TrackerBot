@@ -1,6 +1,7 @@
-import { Events } from "discord.js";
+import { Events, escapeMarkdown } from "discord.js";
 import { hasAdminRole } from "../config/constants.js";
 import { canConfigureDestinations, getDestinationId, getDestinationOverride, getHoneypotCutoff, withDestinationReadLock } from "../config/destinations.js";
+import { getTrackerLogChannelId, writeTrackerLog } from "../services/trackerLog.js";
 
 // Honeypot channel: a hidden channel that real users should never post in.
 // Bots/spam accounts that find it and send a message are banned on sight.
@@ -22,7 +23,7 @@ export function setupHoneypot(client) {
   let unavailable = new Set();
 
   function active(channel) {
-    return channel.id === getDestinationId(channel.guildId, "honeypot");
+    return channel.id !== getTrackerLogChannelId() && channel.id === getDestinationId(channel.guildId, "honeypot");
   }
 
   async function sweep() {
@@ -64,7 +65,7 @@ export function setupHoneypot(client) {
   client.once(Events.ClientReady, tick);
 
   client.on(Events.MessageCreate, async message => {
-    if (message.channelId !== getDestinationId(message.guild?.id, "honeypot")) return;
+    if (message.channelId === getTrackerLogChannelId() || message.channelId !== getDestinationId(message.guild?.id, "honeypot")) return;
     if (message.author.bot) return;
 
     try {
@@ -165,15 +166,18 @@ async function* fetchMessagePages(channel) {
 async function punishAuthor(message) {
   const { author, guild } = message;
   const reason = "Posted in the honeypot channel";
+  const detail = `${escapeMarkdown(author.username ?? "Unknown account")} · \`${author.id}\` · <#${message.channelId}> · automatic`;
 
   try {
     await guild.bans.create(author.id, { reason });
+    await writeTrackerLog(guild, "Honeypot ban", detail);
     console.log(`Honeypot: banned ${author.tag} (${author.id})`);
   } catch (err) {
     console.error(`Honeypot: ban failed for ${author.tag} (${author.id}), trying kick:`, err);
     try {
       const member = await guild.members.fetch(author.id);
       await member.kick(reason);
+      await writeTrackerLog(guild, "Honeypot kick", detail);
       console.log(`Honeypot: kicked ${author.tag} (${author.id})`);
     } catch (kickErr) {
       console.error(`Honeypot: kick also failed for ${author.tag} (${author.id}):`, kickErr);
