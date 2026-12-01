@@ -22,6 +22,7 @@ const ids = {
   admin: "100000000000000014", other: "100000000000000015"
 };
 const settings = {
+  SUPPORT_ADMINISTRATORS_ONLY: "false",
   SUPPORT_TRACKER_CHANNEL_ID: ids.tracker, SUPPORT_SCANNER_CHANNEL_ID: ids.scanner, SUPPORT_MONITOR_CHANNEL_ID: ids.monitor,
   SUPPORT_ACCOUNT_CATEGORY_ID: ids.account, SUPPORT_ACCOUNT_STAFF_ROLE_IDS: ids.accountRole,
   SUPPORT_MODERATION_CATEGORY_ID: ids.moderation, SUPPORT_MODERATION_STAFF_ROLE_IDS: ids.moderationRole,
@@ -226,7 +227,7 @@ test("support setup requires Manage Roles on the bot's server role", async () =>
   await assert.rejects(loadSupportContext(f.guild), /Give TrackerBot Manage Roles through its server role/);
 });
 
-test("a primary contact alone supports activation and a one-link contact row", async () => {
+test("a primary contact alone supports activation and a single contact link", async () => {
   const f = fixture({ actorRoles: [ids.admin] });
   await initializeDestinations(`${settingsFile}.primary-only`);
   await migrateSupportActivations([]);
@@ -236,10 +237,9 @@ test("a primary contact alone supports activation and a one-link contact row", a
   assert.match(last(f), /Help desk activated/);
   assert.equal(isSupportActive(ids.guild), true);
 
-  const panel = supportPanel(getSupportConfig(ids.guild), ids.guild);
-  const contacts = panel.components.at(-1).toJSON().components;
-  assert.deepEqual(contacts.map(({ label, url }) => [label, url]), [["Private contact", settings.SUPPORT_CONTACT_URL]]);
-  assert.match(panel.embeds[0].toJSON().description, /Independent escalation is unavailable/);
+  const panel = supportPanel(getSupportConfig(ids.guild));
+  assert.deepEqual(panel.embeds[0].toJSON().fields, [{ name: "Private contact", value: `<${settings.SUPPORT_CONTACT_URL}>` }]);
+  assert.doesNotMatch(panel.embeds[0].toJSON().description, /Independent escalation/);
 });
 
 for (const value of ["account", "moderation"]) {
@@ -247,8 +247,13 @@ for (const value of ["account", "moderation"]) {
     delete process.env.SUPPORT_ESCALATION_URL;
     const menu = fixture({ value });
     await handleSupportInteraction(menu.interaction);
-    assert.match(last(menu), /Independent escalation is unavailable/);
-    assert.match(last(menu), /Keep concerns about anyone with ticket access out of this ticket/);
+    assert.match(last(menu), /Discord administrators/);
+    if (value === "moderation") {
+      assert.match(last(menu), /Independent escalation is unavailable/);
+      assert.match(last(menu), /Keep concerns about anyone with ticket access out of this ticket/);
+    } else {
+      assert.doesNotMatch(last(menu), /Independent escalation/);
+    }
     assert.equal(menu.replies.at(-1).components[0].toJSON().components.length, 1);
 
     const request = fixture({ action: "open", value });
@@ -418,6 +423,7 @@ for (const value of ["tracker", "scanner", "monitor"]) {
     const f = fixture({ value });
     assert.equal(await handleSupportInteraction(f.interaction), true);
     assert.match(last(f), new RegExp(ids[value]));
+    assert.match(last(f), /Keep passwords, API tokens, and private account details out of public channels/);
     assert.equal(f.created.length, 0);
     assert.equal(f.publicMessages.length, 0);
     assert.equal(f.events[0], "defer");
@@ -440,7 +446,7 @@ for (const value of ["account", "moderation"]) {
     const f = fixture({ value });
     await handleSupportInteraction(f.interaction);
     assert.match(last(f), new RegExp(ids[`${value}Role`]));
-    assert.match(last(f), /administrators always retain access/);
+    assert.match(last(f), /Discord administrators/);
     assert.equal(f.created.length, 0);
     const buttons = f.replies[0].components[0].toJSON().components;
     assert.equal(buttons[0].custom_id, ticketConfirmationId(value, getSupportConfig()));
@@ -462,7 +468,10 @@ for (const value of ["account", "moderation"]) {
       [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles, P.EmbedLinks, P.ManageChannels]);
     assert.equal(created.permissionOverwrites[3].allow.includes(P.ManageChannels), false);
     assert.equal(created.permissionOverwrites[1].allow.includes(P.AttachFiles), true);
-    assert.equal(f.publicMessages[0].components[0].toJSON().components.length, 2);
+    const [notice] = f.publicMessages;
+    assert.equal(notice.components[0].toJSON().components.length, 2);
+    assert.ok(notice.embeds[0].toJSON().description.includes(`Opened by <@${ids.member}>.`));
+    assert.deepEqual(notice.allowedMentions, { parse: [], repliedUser: false });
     assert.match(last(f), /ready/);
   });
 }
@@ -479,7 +488,7 @@ for (const value of ["unknown", "__proto__", "constructor"]) {
 test("legacy create_ticket uses the privacy disclosure when new support is configured", async () => {
   const f = fixture({ action: "legacy" });
   await handleSupportInteraction(f.interaction);
-  assert.match(last(f), /Account/);
+  assert.match(last(f), /^TarkovTracker\.org account \/ lost progress/);
   assert.equal(f.created.length, 0);
   delete process.env.SUPPORT_ACCOUNT_CATEGORY_ID;
   await handleSupportInteraction(f.interaction);
@@ -550,17 +559,61 @@ test("missing support destination diagnostics include the full Discord command a
   assert.throws(() => getSupportConfig(ids.guild), /\/config edit setting:support-tracker action:set channel:<channel-or-category>.*SUPPORT_TRACKER_CHANNEL_ID/);
 });
 
-test("a help desk without contact URLs omits the contact row", () => {
+test("a help desk without contact URLs omits contact fields", () => {
   delete process.env.SUPPORT_CONTACT_URL;
   delete process.env.SUPPORT_ESCALATION_URL;
-  const panel = supportPanel(getSupportConfig(ids.guild), ids.guild);
-  assert.equal(panel.components.length, 2);
-  assert.match(panel.embeds[0].data.description, /Independent escalation is unavailable/);
+  const panel = supportPanel(getSupportConfig(ids.guild));
+  assert.equal(panel.embeds[0].toJSON().fields, undefined);
+  assert.doesNotMatch(panel.embeds[0].data.description, /Independent escalation/);
   for (const value of ["", "  "]) {
     process.env.SUPPORT_CONTACT_URL = value;
     process.env.SUPPORT_ESCALATION_URL = value;
-    assert.equal(supportPanel(getSupportConfig(ids.guild), ids.guild).components.length, 2);
+    assert.equal(supportPanel(getSupportConfig(ids.guild)).embeds[0].toJSON().fields, undefined);
   }
+});
+
+test("administrator-only support uses one category with no staff role overwrite", async () => {
+  process.env.SUPPORT_ADMINISTRATORS_ONLY = "true";
+  process.env.SUPPORT_MODERATION_CATEGORY_ID = ids.account;
+  delete process.env.SUPPORT_ACCOUNT_STAFF_ROLE_IDS;
+  delete process.env.SUPPORT_MODERATION_STAFF_ROLE_IDS;
+  const f = fixture({ value: "account" });
+  await handleSupportInteraction(f.interaction);
+  assert.match(last(f), /you, TrackerBot, and Discord administrators/);
+  assert.doesNotMatch(last(f), /<@&/);
+  const open = fixture({ action: "open", value: "account" });
+  await handleSupportInteraction(open.interaction);
+  assert.deepEqual(open.created[0]?.permissionOverwrites.map(overwrite => overwrite.id), [ids.guild, ids.member, ids.bot]);
+  process.env.SUPPORT_MODERATION_CATEGORY_ID = ids.moderation;
+  assert.throws(() => getSupportConfig(ids.guild), /one shared ticket category/);
+});
+
+test("administrator-only support uses live Discord permissions instead of roles", async () => {
+  const f = fixture({ action: "reopen", type: "account", state: "closed", actor: ids.other, actorRoles: [ids.admin] });
+  process.env.SUPPORT_ADMINISTRATORS_ONLY = "true";
+  process.env.SUPPORT_MODERATION_CATEGORY_ID = ids.account;
+  delete process.env.SUPPORT_ACCOUNT_STAFF_ROLE_IDS;
+  delete process.env.SUPPORT_MODERATION_STAFF_ROLE_IDS;
+  f.ticket.permissionOverwrites.cache.delete(ids.accountRole);
+  const currentMember = { ...f.member, permissions: { has: () => false } };
+  f.guild.members.fetch = async () => currentMember;
+  await handleSupportInteraction(f.interaction);
+  assert.match(last(f), /Only Discord administrators/);
+  assert.equal(f.edits.length, 0);
+  f.interaction.member.permissions.has = () => false;
+  currentMember.roles = { cache: new Collection() };
+  currentMember.permissions.has = permission => permission === P.Administrator;
+  await handleSupportInteraction(f.interaction);
+  assert.match(last(f), /Ticket open/);
+
+  const admin = fixture();
+  await executeSupport(admin.interaction);
+  assert.equal(admin.publicMessages.length, 1);
+  const roleOnly = fixture({ actorRoles: [ids.admin] });
+  roleOnly.member.permissions.has = () => false;
+  await executeSupport(roleOnly.interaction);
+  assert.equal(roleOnly.publicMessages.length, 0);
+  assert.match(last(roleOnly), /Discord Administrator/);
 });
 
 test("both private help options can use one category and the same admin role", async () => {
@@ -862,14 +915,38 @@ test("both support staff sets are blocked from self-service notification-role as
   }
 });
 
-test("panel payload is SDK-valid, contains five choices, and bot-independent fallback links", () => {
-  const payload = supportPanel(getSupportConfig(), ids.guild);
+test("the panel has one dropdown with five choices and no button rows", () => {
+  const payload = supportPanel(getSupportConfig());
   const rows = payload.components.map(row => row.toJSON());
   assert.equal(rows[0].components[0].custom_id, supportMenuId);
-  assert.deepEqual(rows[0].components[0].options.map(option => option.value), ["tracker", "scanner", "monitor", "account", "moderation"]);
-  assert.equal(rows.slice(1).flatMap(row => row.components).length, 6);
-  assert.ok(rows.slice(1).flatMap(row => row.components).every(button => button.style === 5 && button.url.startsWith("https://")));
-  assert.ok(payload.embeds[0].toJSON().description.includes("offline"));
+  assert.deepEqual(rows[0].components[0].options.map(({ value, label, description }) => [value, label, description]), [
+    ["tracker", "TarkovTracker.org", "General questions or help with TarkovTracker.org"],
+    ["scanner", "RatScanner", "General questions or help with RatScanner"],
+    ["monitor", "TarkovMonitor", "Help with the TarkovTracker integration in TarkovMonitor"],
+    ["account", "TarkovTracker.org account / lost progress", "Private help with your TarkovTracker.org account or progress"],
+    ["moderation", "Server harassment / unwanted DMs", "Report harassment or unwanted DMs related to this server"]
+  ]);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].components.length, 1);
+  assert.deepEqual(payload.embeds[0].toJSON().fields, [
+    { name: "Private contact", value: `<${settings.SUPPORT_CONTACT_URL}>` },
+    { name: "Alternative contact", value: `<${settings.SUPPORT_ESCALATION_URL}>` }
+  ]);
+  const description = payload.embeds[0].toJSON().description;
+  assert.doesNotMatch(description, /public help/i);
+  assert.match(description, /issues that can’t be discussed publicly/);
+  assert.match(description, /Staff will close tickets that can be answered in public/);
+});
+
+test("administrator-only support check explains who can activate the help desk", async () => {
+  await initializeDestinations(`${settingsFile}.administrator-only-setup`);
+  process.env.SUPPORT_ADMINISTRATORS_ONLY = "true";
+  process.env.SUPPORT_MODERATION_CATEGORY_ID = ids.account;
+  const f = fixture();
+  f.setSubcommand("check");
+  await executeSupport(f.interaction);
+  assert.match(last(f), /A Discord administrator can run \/support activate/);
+  assert.doesNotMatch(last(f), /TrackerBot admin role/);
 });
 
 test("support check is private and never publishes", async () => {

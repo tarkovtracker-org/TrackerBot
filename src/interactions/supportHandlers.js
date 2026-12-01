@@ -8,6 +8,11 @@ const operations = new Set();
 const bugUrl = "https://github.com/tarkovtracker-org/TarkovTracker/issues/new/choose";
 const escalationUnavailable = "Independent escalation is unavailable. Keep concerns about anyone with ticket access out of this ticket.";
 
+function ticketAudience(ticket) {
+  const roles = ticket.roleIds.map(roleId => `<@&${roleId}>`);
+  return ["you", "TrackerBot", ...roles].join(", ") + ", and Discord administrators";
+}
+
 export function ticketControls() {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId("support:close:v1").setLabel("Close ticket").setStyle(ButtonStyle.Secondary),
@@ -74,7 +79,7 @@ export async function handleSupportInteraction(interaction) {
           : escalationUnavailable;
         await created.send({
           embeds: [createCardEmbed({ title: ticket.label,
-            description: `<@${interaction.user.id}> describe the issue here; include relevant links/screenshots. Do not share passwords or tokens.\nVisible to you, the bot, ${ticket.roleIds.map(roleId => `<@&${roleId}>`).join(", ")}, and Discord administrators.\n${escalationNotice}` })],
+            description: `Opened by <@${interaction.user.id}>.\nDescribe the issue here and include relevant links or screenshots. Keep passwords and tokens out of the ticket.\nVisible to ${ticketAudience(ticket)}.\n${escalationNotice}` })],
           components: [ticketControls()], allowedMentions: noMentions
         }).catch(err => console.warn("Support ticket opening notice failed", { code: err?.code ?? "unknown" }));
         await interaction.editReply({ content: `Your private ticket is ready: <#${created.id}>.`, allowedMentions: noMentions })
@@ -94,9 +99,9 @@ export async function handleSupportInteraction(interaction) {
           return true;
         }
         await interaction.editReply({
-          content: `${product.label} help: <#${product.channelId}>. ${value === "monitor" ? "We support the TarkovTracker integration; unrelated app issues belong with its maintainers. " : ""}Never post passwords, API tokens, or private account details.`,
+          content: `Ask your question in <#${product.channelId}>, the public ${product.label} help channel. ${value === "monitor" ? "For TarkovMonitor, ask about the TarkovTracker integration. " : ""}Keep passwords, API tokens, and private account details out of public channels.`,
           components: [new ActionRowBuilder().addComponents(
-            new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Open help channel").setURL(`https://discord.com/channels/${interaction.guildId}/${product.channelId}`),
+            new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Open public help channel").setURL(`https://discord.com/channels/${interaction.guildId}/${product.channelId}`),
             new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Tracker bug report").setURL(bugUrl)
           )], allowedMentions: noMentions
         });
@@ -112,10 +117,8 @@ export async function handleSupportInteraction(interaction) {
           actions.addComponents(new ButtonBuilder().setStyle(ButtonStyle.Link)
             .setLabel("Alternative private contact").setURL(config.escalationUrl));
         }
-        const details = value === "moderation" ? "Share what happened, message/user links, and screenshots inside the ticket."
-          : "Describe the account or progress problem inside the ticket.";
         await interaction.editReply({
-          content: `${ticket.label}: a private channel will be visible to you, the bot, and ${ticket.roleIds.map(roleId => `<@&${roleId}>`).join(", ")}. Discord administrators always retain access.\n${details} ${escalationNotice} Never share passwords or tokens.`,
+          content: `${ticket.label}. Visible to ${ticketAudience(ticket)}. Staff will close tickets that can be answered in public.${value === "moderation" ? `\n${escalationNotice}` : ""}`,
           components: [actions], allowedMentions: noMentions
         });
       } else {
@@ -139,10 +142,13 @@ export async function handleSupportInteraction(interaction) {
     }
     const { channel, metadata, ticket, bot } = context;
     const member = await interaction.guild.members.fetch({ user: interaction.user.id, force: true });
-    const staff = ticket.roleIds.some(roleId => member.roles.cache.has(roleId));
+    const staff = ticket.administratorsOnly ? member.permissions.has(PermissionFlagsBits.Administrator)
+      : ticket.roleIds.some(roleId => member.roles.cache.has(roleId));
     const state = actionId === "support:close:v1" ? "closed" : "open";
     if (!staff && !(state === "closed" && member.id === metadata.ownerId)) {
-      await interaction.editReply({ content: "Only this ticket's staff can reopen it; the requester or its staff can close it. Nothing changed." });
+      await interaction.editReply({ content: ticket.administratorsOnly
+        ? "Only Discord administrators can reopen tickets. The requester or an administrator can close them."
+        : "Only this ticket's staff can reopen it; the requester or its staff can close it. Nothing changed." });
       return true;
     }
     if (metadata.state === state) {

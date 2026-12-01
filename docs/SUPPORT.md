@@ -8,7 +8,7 @@ account tokens for smoke tests.
 
 ## Configuration
 
-Configure the support destinations and staff roles. Both contact links are optional.
+Configure the support destinations and choose which staff can handle tickets. Both contact links are optional.
 Server administrators can choose
 channels, categories, and contact URLs with `/config edit`. Configure the staff
 roles on the host.
@@ -18,6 +18,7 @@ roles on the host.
 | `SUPPORT_TRACKER_CHANNEL_ID` | Existing TarkovTracker public-help text channel |
 | `SUPPORT_SCANNER_CHANNEL_ID` | Existing RatScanner public-help text channel |
 | `SUPPORT_MONITOR_CHANNEL_ID` | Existing TarkovMonitor integration-help text channel |
+| `SUPPORT_ADMINISTRATORS_ONLY` | Set to `true` to use Discord Administrator for help-desk management and ticket staff |
 | `SUPPORT_ACCOUNT_CATEGORY_ID` | Category for private account/progress tickets |
 | `SUPPORT_ACCOUNT_STAFF_ROLE_IDS` | Comma-separated account-support role IDs |
 | `SUPPORT_MODERATION_CATEGORY_ID` | Category for private moderation tickets |
@@ -25,8 +26,15 @@ roles on the host.
 | `SUPPORT_CONTACT_URL` | Optional HTTPS link to an approved private support contact |
 | `SUPPORT_ESCALATION_URL` | Optional HTTPS link to an independent private escalation contact |
 
-Use IDs from the same guild. To share one admin queue, set both ticket
-destinations to the same category and configure identical staff role lists. To
+Use IDs from the same guild. For one Discord administrator queue, set
+`SUPPORT_ADMINISTRATORS_ONLY=true` and use the same private category for both
+ticket destinations. TrackerBot ignores the queue staff lists and the
+`ADMIN_ROLE_ID` requirement for help-desk commands in this mode. The category
+should deny `@everyone` View Channel and grant the bot its required access.
+When moving the queue, update both destinations. Ticket actions pause while the
+two configured destinations differ.
+
+In role-based mode, a shared queue requires identical staff role lists. To
 keep queues separate, use separate categories and non-overlapping role lists.
 Staff lists must be nonempty and use existing non-managed roles. `@everyone` and
 empty comma-separated items are rejected. Set non-overlapping staff roles on
@@ -37,14 +45,11 @@ Review queue staff and configured contact memberships before launch.
 Contact links are deliberately public; never put credentials in them. The bot
 validates URL shape, not the identity, availability, or independence of contacts.
 After changing a contact link, update the published panel with
-`/support panel message_id:<id>` to refresh its buttons.
+`/support panel message_id:<id>` to refresh its contact links.
 
 The three help destinations must be ordinary server text channels. Ensure intended
-member roles can view them. Product dropdown routing rechecks the requesting
-member's current View Channel permission before returning a link; the public panel
-always contains its configured links, so do not configure confidential destinations.
-After changing a public help destination, use `/support panel message_id:<id>` in
-the help-desk channel to refresh the existing panel's link buttons.
+member roles can view them. Each dropdown selection uses the current destination
+and rechecks the member's View Channel permission before returning a link.
 
 The bot needs View Channel, Send Messages, Read Message History, Embed Links,
 Attach Files, Manage Channels and Manage Roles in both ticket categories. It needs
@@ -59,9 +64,9 @@ Notification-role buttons reject both new staff-role lists as self-service roles
 **Discord administrators always retain access.** Existing management privileges can
 also permit administrative changes; overwrites are not an isolation boundary from
 server administrators. Do not promise anonymous reporting against them. The privacy
-prompt names the queue's staff roles and shows an independent contact when
-configured. If independent escalation is unavailable, the panel and ticket
-prompt direct members to keep concerns about anyone with ticket access out of
+prompt names the queue's staff roles when configured and shows an independent
+contact when available. If independent escalation is unavailable, the moderation
+prompt directs members to keep concerns about anyone with ticket access out of
 that ticket. A separate confirmation opens a ticket. A change to staff,
 category, or independent escalation requires a new privacy prompt.
 Collect report details only inside the
@@ -72,15 +77,16 @@ private ticket, not in the public help channel or a public GitHub issue.
 1. Deploy the reviewed SHA with supported Node, `npm ci`, `npm run build`, and the
    existing startup command. Confirm **one bot process**, including during deploys.
    Startup registers the new command catalog globally but does not post a panel.
-2. Grant the configured `ADMIN_ROLE_ID` roles access to `/support` in Discord's
+2. In role-based mode, grant the configured `ADMIN_ROLE_ID` roles access to `/support` in Discord's
    Integrations settings if they lack Administrator. Runtime checks force-fetch
    current membership before checking/publishing and again after confirmation.
 3. Run `/support check` for activation status and any setup blockers. It checks
    channels, roles, contact URL shape, and the bot's required permissions. Verify
    member visibility, role membership, and responsiveness of configured contacts separately.
 4. Once the checklist passes, run `/support activate` with Discord Administrator
-   and a configured TrackerBot admin role. This rechecks setup and switches the
-   existing ticket button to the account-support privacy prompt immediately.
+   permission. Role-based mode also requires a configured TrackerBot admin role.
+   Activation rechecks setup and switches the existing ticket button to the
+   account-support privacy prompt immediately.
 5. Run `/support panel` in the intended read-only help-desk channel. Inspect the
    private preview and confirm Publish. Cancel/expiry publishes nothing. Save the
    returned message ID; later use `/support panel message_id:<id>` in that same
@@ -106,8 +112,8 @@ Keep the Discord settings directory on the same persistent volume.
 The live dropdown uses five fixed routes: Tracker, RatScanner, Monitor, account
 support, and harassment/unwanted DMs. Product responses are private-to-user links,
 not public messages or new tickets. The Tracker bug link opens public GitHub issue
-intake; private concerns must never use it. Product and contact link buttons remain
-usable when TrackerBot is offline. Dropdown actions require the bot to be online.
+intake; private concerns must never use it. Dropdown actions require TrackerBot to
+be online. Configured contact links in the panel remain available when it is offline.
 
 ## Ticket lifecycle and recovery
 
@@ -123,13 +129,14 @@ legacy `Ticket for <id>` topic in the account destination also prevents duplicat
 creation, but legacy tickets do not gain new lifecycle controls automatically.
 Review outstanding legacy tickets before changing destinations.
 
-A requester or any member of the configured queue staff roles can close a ticket.
+The requester or queue staff can close a ticket.
 There is no individual staff-assignment system. Closing atomically sets
 closed metadata and explicit overwrites: the requester keeps read access but is
 denied sending and thread creation. Staff retain access for follow-up notes.
-Only members of that queue's current configured staff roles can reopen it; cached interaction roles
-and unrelated support/admin roles do not authorize bot lifecycle actions. Discord
-administrators still have their inherent manual powers. Lifecycle changes replace
+Only current queue staff can reopen it. In administrator-only mode, TrackerBot
+checks the user's current Discord Administrator permission. In role-based mode,
+it checks membership in the ticket's configured staff roles. Discord administrators
+still have their inherent manual powers. Lifecycle changes replace
 channel overwrites only after verifying that the existing visibility matches the
 configured audience. This check covers historical ticket destinations. An
 already-open or already-closed action leaves the ticket unchanged.
@@ -171,30 +178,38 @@ account creation. There is no new server-wide ticket rate limiter.
   `/tt help` works. Restore the permission, restart, and verify ticket creation
   stays paused until `/support activate` succeeds.
 - Ordinary member: open the panel with no optional onboarding answers. All three
-  product links and bug/contact links are usable; inaccessible product routing
-  gives no private channel link. No product selection creates a ticket or posts
-  publicly. Test intended member roles, not an administrator account.
+  product routes return the public help and bug links when the member can view
+  the destination. Configured contact links are usable from the panel. An
+  inaccessible product route does not return a channel link. No product selection
+  creates a ticket or posts publicly. Use the intended member roles for this test.
 - Account support: inspect the privacy notice; open once, then click again. One
-  channel exists; account staff can see it; moderation-only staff and ordinary
-  unrelated members cannot. Do not put real private evidence in smoke tests.
-- Moderation: open while the account ticket exists. A separate channel exists;
-  moderation staff can see it; account-only/developer roles cannot. If configured,
-  confirm the independent contact is responsive and suitable for reports about
-  ticket handlers. With only a primary contact, verify activation and ticket
-  creation work, the alternative button is hidden, and the panel and privacy
-  prompt explain that independent escalation is unavailable.
+  channel exists. Verify requester and bot access and check that unrelated ordinary
+  members lack access. In separate role-based queues, verify only the assigned staff roles
+  have a staff grant. In administrator-only mode, verify both ticket types use
+  the shared category and have no staff role grants. Do not use real private
+  evidence in smoke tests.
+- Moderation: open while the account ticket exists. Verify a separate channel
+  opens with the intended audience. If configured, confirm the independent
+  contact is responsive and suitable for reports about ticket handlers. With only a primary contact, verify activation and ticket
+  creation work, the alternative contact is absent, and the moderation privacy
+  prompt explains that independent escalation is unavailable.
 - Close as requester: history remains readable and sending/thread creation is
-  denied. Requester cannot reopen; a member of its queue staff roles can. An unrelated staff
-  role cannot. Remove a staff role and verify an old button cannot bypass removal.
+  denied. The requester cannot reopen. In role-based mode, verify queue staff
+  can reopen, unrelated roles cannot, and an old button denies a user after the
+  queue staff role is removed. In administrator-only mode, use a staging member
+  with Administrator permission who is not the server owner. Reopen, close again,
+  revoke that member’s Administrator permission, and verify the same member can
+  no longer reopen using the existing button. Restore the test member’s access.
 - Restart the bot: the existing panel, existing ticket buttons, duplicate detection
   and slash lifecycle commands still work without reposting. Remove a test opening
   message and verify the slash fallback in that same managed ticket.
 - Use `/support panel message_id:<id>` to update without posting a second panel.
   Cancel one preview; let another expire; revoke publisher authority during a
-  preview. None should publish. Invalid/missing staff/category configuration must
-  fail closed, not route to a broader audience.
-- Stop the bot: permanent help/bug/private-contact links still work. Observe the
-  bot's actual Discord connectivity through the hosting monitor; the separate web
+  preview. None should publish. Invalid category or staff settings for the
+  selected mode must pause ticket creation.
+- Stop the bot: configured contact links in the panel still work. The dropdown
+  cannot return new help or bug links until TrackerBot is online. Observe the bot's
+  actual Discord connectivity through the hosting monitor. The separate web
   `/health` endpoint only proves the HTTP process is running, not Discord readiness.
 
 Record the tested SHA, guild, role combinations, and outcomes in the PR/deployment

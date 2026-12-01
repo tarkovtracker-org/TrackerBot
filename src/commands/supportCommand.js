@@ -1,41 +1,37 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, MessageFlags, PermissionFlagsBits, StringSelectMenuBuilder } from "discord.js";
 import { hasAdminRole } from "../config/constants.js";
 import { activateSupport, isSupportActivationBlocked, isSupportActive, withDestinationReadLock } from "../config/destinations.js";
-import { loadSupportContext, SupportConfigurationError, supportMenuId } from "../config/support.js";
+import { isSupportAdministratorsOnly, loadSupportContext, SupportConfigurationError, supportMenuId } from "../config/support.js";
 import { createCardEmbed } from "../utils/cardEmbed.js";
 import { noMentions } from "../utils/messageReply.js";
 
 const panelOperations = new Set();
 
-export function supportPanel(config, guildId) {
-  const products = Object.entries(config.products);
-  const link = (label, url) => new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel(label).setURL(url);
-  const contactButtons = new ActionRowBuilder();
-  if (config.contactUrl) contactButtons.addComponents(link("Private contact", config.contactUrl));
-  const escalationNotice = config.escalationUrl
-    ? "Use Alternative contact if your concern involves someone who handles tickets."
-    : "Independent escalation is unavailable. Keep concerns about ticket staff out of tickets they can access.";
-  if (config.escalationUrl) contactButtons.addComponents(link("Alternative contact", config.escalationUrl));
+export function supportPanel(config) {
+  const options = [...Object.entries(config.products), ...Object.entries(config.tickets)]
+    .map(([value, { label, description }]) => ({ label, description, value }));
+  const fields = [];
+  if (config.contactUrl) fields.push({ name: "Private contact", value: `<${config.contactUrl}>` });
+  if (config.escalationUrl) fields.push({ name: "Alternative contact", value: `<${config.escalationUrl}>` });
   return {
     embeds: [createCardEmbed({ title: "How can we help?",
-      description: `Choose a tool for public help, or request a private ticket for account or moderation help. Ticket access is explained before you open one. Never post passwords, tokens, or personal evidence here.\n\nThe links below work even when the bot is offline. ${escalationNotice} Discord administrators inherently retain ticket access.` })],
+      description: "Use private tickets for issues that can’t be discussed publicly. Staff will close tickets that can be answered in public.",
+      fields })],
     components: [
       new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(supportMenuId)
-        .setPlaceholder("What do you need help with?").addOptions(
-          ...products.map(([value, product]) => ({ label: product.label, value })),
-          ...Object.entries(config.tickets).map(([value, ticket]) => ({ label: ticket.label, value }))
-        )),
-      new ActionRowBuilder().addComponents(
-        ...products.map(([, product]) => link(product.label, `https://discord.com/channels/${guildId}/${product.channelId}`)),
-        link("Tracker bug report", "https://github.com/tarkovtracker-org/TarkovTracker/issues/new/choose")
-      ),
-      ...(contactButtons.components.length ? [contactButtons] : [])
+        .setPlaceholder("What do you need help with?").addOptions(options))
     ], allowedMentions: noMentions
   };
 }
 
 async function requireAdmin(interaction, activate = false) {
   const member = await interaction.guild.members.fetch({ user: interaction.user.id, force: true });
+  if (isSupportAdministratorsOnly()) {
+    if (!member.permissions.has(PermissionFlagsBits.Administrator)) {
+      throw new SupportConfigurationError("This command requires Discord Administrator permission.");
+    }
+    return;
+  }
   if (!hasAdminRole(member.roles.cache)) throw new SupportConfigurationError("This command requires a configured TrackerBot admin role.");
   if (activate && !member.permissions.has(PermissionFlagsBits.Administrator)) {
     throw new SupportConfigurationError("Activating the help desk also requires Discord Administrator.");
@@ -97,9 +93,11 @@ export async function executeSupport(interaction) {
             : "Help desk is in setup. The old ticket button still uses the legacy route.";
           return `${status}\n\nFix these setup blockers:\n${error.message}`;
         }
+        const activator = isSupportAdministratorsOnly() ? "A Discord administrator"
+          : "A Discord administrator with the TrackerBot admin role";
         const next = active
           ? "The help desk is active. Use /support panel to publish or update the panel."
-          : "Ready to activate. A Discord administrator with the TrackerBot admin role can run /support activate.";
+          : `Ready to activate. ${activator} can run /support activate.`;
         return `${blocked ? `${paused} ` : ""}Support configuration checks passed. ${next}\n\nUse the documented live smoke tests to verify member access, contact responsiveness, and deployment behavior.`;
       });
       await interaction.editReply({ content, allowedMentions: noMentions });
@@ -120,7 +118,7 @@ export async function executeSupport(interaction) {
     const messageId = suppliedMessageId?.trim();
     if (suppliedMessageId != null && !messageId) throw new SupportConfigurationError("An update requires a nonblank message ID.");
     await panelTarget(interaction, context.bot, messageId);
-    const payload = supportPanel(context.config, interaction.guildId);
+    const payload = supportPanel(context.config);
     const sendId = `support_publish:${interaction.id}`;
     const cancelId = `support_cancel:${interaction.id}`;
     const preview = await interaction.editReply({ ...payload,
