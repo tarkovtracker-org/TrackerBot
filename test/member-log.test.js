@@ -13,7 +13,8 @@ const channelId = "100000000000000004";
 function fixture(t) {
   t.mock.method(console, "warn", () => {});
   const roleId = "100000000000000005";
-  const settings = { MEMBER_LOG_CHANNEL_ID: channelId, AUTO_ROLE_ID_1: roleId, AUTO_ROLE_ID_2: roleId,
+  const settings = { TRACKER_LOG_CHANNEL_ID: "", MEMBER_LOG_CHANNEL_ID: channelId,
+    AUTO_ROLE_ID_1: roleId, AUTO_ROLE_ID_2: roleId,
     AUTO_ROLE_ID_3: roleId, AUTO_ROLE_ID_4: roleId };
   const original = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
   Object.assign(process.env, settings);

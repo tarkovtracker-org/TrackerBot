@@ -230,9 +230,13 @@ including during deploys. See the [Coolify storage guide](https://coolify.io/doc
 
 Set `TRACKER_LOG_CHANNEL_ID` on the bot host for a private Discord administrator
 log of joins, leaves, ticket lifecycle events, moderation actions, and configuration
-changes. Deny `@everyone` View Channel and give TrackerBot view and send access. The bot skips logging if another role or member has a view
-grant. Clear the welcome destination to use only the private log. Entries omit
+changes. Deny `@everyone` View Channel and give TrackerBot view and send access.
+The bot skips logging if another role or member has a view grant. Entries omit
 ticket contents, deleted message text, and configured URLs.
+
+To replace public welcome messages with the private log, remove the
+`WELCOME_CHANNEL_ID` host setting and restart TrackerBot. Then run
+`/config edit setting:welcome action:reset` to clear a saved server override.
 
 Changing a ticket category routes new tickets there. Previously managed tickets
 can still be closed or reopened in their original category. The honeypot must use
