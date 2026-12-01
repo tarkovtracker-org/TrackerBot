@@ -8,6 +8,6 @@ export function createClient() {
       GatewayIntentBits.GuildMessages,
       GatewayIntentBits.MessageContent
     ],
-    partials: [Partials.Channel]
+    partials: process.env.MEMBER_LOG_CHANNEL_ID?.trim() ? [Partials.Channel, Partials.GuildMember] : [Partials.Channel]
   });
 }

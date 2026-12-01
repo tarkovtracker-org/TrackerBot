@@ -119,7 +119,7 @@ See [maintenance and runtime policy](docs/MAINTENANCE.md).
 
 - Optional persistent help-desk dropdown with product routing, privacy-separated account/moderation tickets, and close/reopen controls
 - Legacy ticket creation flow with private support channels
-- Reaction-role assignment, welcome messages and auto-roles for new members
+- Reaction-role assignment, optional welcome messages or a private join and leave log, and auto-roles for new members
 - Website-first sharing (`/tt url`, `/tt resources`) and private command help
 - Previewed bot announcements/replies (`/message`), without accidental mention pings
 - Confirmed bounded purges, private audit archives, and channel resets
@@ -227,6 +227,11 @@ including during deploys. See the [Coolify storage guide](https://coolify.io/doc
 | Welcome messages, honeypot, Nikita X feed | A server channel |
 | Public help for TarkovTracker, RatScanner, TarkovMonitor | One text channel per product |
 | Channel archives, legacy tickets, account tickets, moderation tickets | A category for each destination |
+
+Set `MEMBER_LOG_CHANNEL_ID` on the bot host for a private Discord administrator
+log of joins and leaves. Deny `@everyone` View Channel and give TrackerBot view
+and send access. The bot skips logging if another role or member has a view
+grant. Clear the welcome destination to use only the private log.
 
 Changing a ticket category routes new tickets there. Previously managed tickets
 can still be closed or reopened in their original category. The honeypot must use
