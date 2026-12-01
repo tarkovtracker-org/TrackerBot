@@ -19,10 +19,12 @@ const ids = {
   account: "100000000000000007", moderation: "100000000000000008",
   accountRole: "100000000000000009", moderationRole: "100000000000000010",
   panel: "100000000000000011", ticket: "100000000000000012", message: "100000000000000013",
-  admin: "100000000000000014", other: "100000000000000015"
+  admin: "100000000000000014", other: "100000000000000015", log: "100000000000000016"
 };
 const settings = {
   SUPPORT_ADMINISTRATORS_ONLY: "false",
+  TRACKER_LOG_CHANNEL_ID: "",
+  MEMBER_LOG_CHANNEL_ID: "",
   SUPPORT_TRACKER_CHANNEL_ID: ids.tracker, SUPPORT_SCANNER_CHANNEL_ID: ids.scanner, SUPPORT_MONITOR_CHANNEL_ID: ids.monitor,
   SUPPORT_ACCOUNT_CATEGORY_ID: ids.account, SUPPORT_ACCOUNT_STAFF_ROLE_IDS: ids.accountRole,
   SUPPORT_MODERATION_CATEGORY_ID: ids.moderation, SUPPORT_MODERATION_STAFF_ROLE_IDS: ids.moderationRole,
@@ -137,6 +139,17 @@ function fixture({ actor = ids.member, actorRoles = [], action = "menu", value =
 }
 const last = f => f.replies.at(-1)?.content;
 
+function addTrackerLog(fixture, entries) {
+  fixture.channels.set(ids.log, {
+    id: ids.log, guildId: ids.guild, type: ChannelType.GuildText,
+    permissionOverwrites: { cache: new Collection([[ids.guild,
+      { id: ids.guild, deny: new PermissionsBitField(P.ViewChannel) }]]) },
+    permissionsFor: () => new PermissionsBitField([P.ViewChannel, P.SendMessages]),
+    async send(payload) { entries.push(payload); }
+  });
+  return fixture;
+}
+
 test("the old button creates legacy tickets during setup and opens the private queue after activation", async () => {
   const legacyCategory = "100000000000000050";
   const draftFile = `${settingsFile}.draft`;
@@ -147,11 +160,18 @@ test("the old button creates legacy tickets during setup and opens the private q
   let handle;
   registerInteractionHandler({ on: (_event, callback) => { handle = callback; } });
   async function openLegacyTicket() {
-    const f = fixture({ action: "legacy" });
+    const entries = [];
+    process.env.TRACKER_LOG_CHANNEL_ID = ids.log;
+    const f = addTrackerLog(fixture({ action: "legacy" }), entries);
     f.channels.set(legacyCategory, { id: legacyCategory, type: ChannelType.GuildCategory });
     await handle(f.interaction);
-    assert.equal(f.created[0]?.parent, legacyCategory);
-    assert.equal(f.created[0]?.topic, `Ticket for ${ids.member}`);
+    await handle(f.interaction);
+    assert.equal(f.created.length, 1);
+    assert.equal(f.created[0].parent, legacyCategory);
+    assert.equal(f.created[0].topic, `Ticket for ${ids.member}`);
+    assert.equal(entries.length, 1);
+    assert.ok(entries[0].content.startsWith(`**Ticket opened** · <#${ids.ticket}> · Legacy ticket · by <@${ids.member}>`));
+    assert.deepEqual(entries[0].allowedMentions, { parse: [], repliedUser: false });
   }
   await openLegacyTicket();
   process.env.SUPPORT_TRACKER_CHANNEL_ID = ids.tracker;
@@ -484,6 +504,27 @@ for (const value of ["unknown", "__proto__", "constructor"]) {
     assert.equal(f.created.length, 0);
   });
 }
+
+test("ticket activity logs successful mutations without ticket contents or notification pings", async () => {
+  process.env.TRACKER_LOG_CHANNEL_ID = ids.log;
+  const entries = [];
+  const fixtureWithLog = options => addTrackerLog(fixture(options), entries);
+  const f = fixtureWithLog({ action: "open", value: "account" });
+  await handleSupportInteraction(f.interaction);
+  await handleSupportInteraction(f.interaction);
+  const close = fixtureWithLog({ action: "close" });
+  await handleSupportInteraction(close.interaction);
+  const reopen = fixtureWithLog({ action: "reopen", state: "closed", actor: ids.other, actorRoles: [ids.moderationRole] });
+  await handleSupportInteraction(reopen.interaction);
+  assert.equal(entries.length, 3);
+  for (const [entry, action, actor] of entries.map((entry, index) => [entry,
+    ["opened", "closed", "reopened"][index], index === 2 ? ids.other : ids.member])) {
+    assert.ok(entry.content.startsWith(`**Ticket ${action}** · <#${ids.ticket}>`));
+    assert.ok(entry.content.includes(`by <@${actor}>`));
+    assert.deepEqual(entry.allowedMentions, { parse: [], repliedUser: false });
+    assert.equal(entry.embeds, undefined);
+  }
+});
 
 test("legacy create_ticket uses the privacy disclosure when new support is configured", async () => {
   const f = fixture({ action: "legacy" });

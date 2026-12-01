@@ -1,6 +1,7 @@
-import { Events } from "discord.js";
+import { Events, escapeMarkdown } from "discord.js";
 import { getRequiredEnv } from "../config/env.js";
 import { getDestinationId } from "../config/destinations.js";
+import { getTrackerLogChannelId, writeTrackerLog } from "../services/trackerLog.js";
 
 // In-memory map of guild and member to the original welcome channel and message IDs.
 // Limitation: on bot restart this map is empty, so welcome messages for
@@ -26,6 +27,15 @@ export function registerMemberHandlers(client) {
       console.error("Member leave handler failed", { code: err?.code ?? "unknown" });
     }
   });
+
+  if (!getTrackerLogChannelId()) return;
+  client.on(Events.GuildMemberAdd, member => recordMemberEvent(member, "Joined", member.joinedTimestamp ?? Date.now()));
+  client.on(Events.GuildMemberRemove, member => recordMemberEvent(member, "Left"));
+}
+
+function recordMemberEvent(member, action, timestamp) {
+  const username = member.user?.username ? escapeMarkdown(member.user.username) : "Unknown account";
+  return writeTrackerLog(member.guild, action, `${username} · \`${member.id}\``, timestamp);
 }
 
 async function assignJoinRoles(member) {

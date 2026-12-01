@@ -8,6 +8,7 @@ import {
 import { createCardEmbed } from "../utils/cardEmbed.js";
 import { hasAdminRole } from "../config/constants.js";
 import { getAffectedBotFeatures, withDestinationReadLock } from "../config/destinations.js";
+import { getTrackerLogChannelId, writeTrackerLog } from "../services/trackerLog.js";
 
 export { getAffectedBotFeatures };
 
@@ -47,6 +48,11 @@ export async function executeNuke(interaction) {
       ],
       flags: MessageFlags.Ephemeral
     });
+    return;
+  }
+
+  if (channel.id === getTrackerLogChannelId()) {
+    await interaction.reply({ content: "The TrackerBot log cannot be reset.", flags: MessageFlags.Ephemeral });
     return;
   }
 
@@ -218,6 +224,8 @@ export async function executeNuke(interaction) {
     });
     if (!result) return;
     const { clonedChannel, oldChannelDeleted } = result;
+    await writeTrackerLog(guild, oldChannelDeleted ? "Channel reset" : "Channel reset incomplete",
+      `Previous channel \`${channel.id}\` · new channel <#${clonedChannel.id}> · by <@${interaction.user.id}>`);
 
     // Post a fresh-chat notice in the new channel.
     await clonedChannel.send({

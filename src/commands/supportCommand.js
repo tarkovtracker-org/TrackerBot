@@ -4,6 +4,7 @@ import { activateSupport, isSupportActivationBlocked, isSupportActive, withDesti
 import { isSupportAdministratorsOnly, loadSupportContext, SupportConfigurationError, supportMenuId } from "../config/support.js";
 import { createCardEmbed } from "../utils/cardEmbed.js";
 import { noMentions } from "../utils/messageReply.js";
+import { writeTrackerLog } from "../services/trackerLog.js";
 
 const panelOperations = new Set();
 
@@ -68,6 +69,9 @@ export async function executeSupport(interaction) {
         await loadSupportContext(interaction.guild);
         await requireAdmin(interaction, true);
       });
+      if (durable !== null) {
+        await writeTrackerLog(interaction.guild, "Setting changed", `Help desk activated · by <@${interaction.user.id}>`);
+      }
       const content = durable === null ? "The help desk is already active."
         : "Help desk activated. The old ticket button now shows the account-support privacy prompt. Use /support panel to publish the help desk.";
       await interaction.editReply({ content: content + (durable === false

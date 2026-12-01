@@ -7,6 +7,7 @@ import { getNikitaXFeedConfig } from "../config/env.js";
 import { hasMatchingSupportStaff, hasOverlappingSupportStaff, isSupportAdministratorsOnly, parseTicketTopic } from "../config/support.js";
 import { ensureHoneypotMessage, removeHoneypotWarnings } from "../handlers/honeypotHandler.js";
 import { noMentions } from "../utils/messageReply.js";
+import { getTrackerLogChannelId, writeTrackerLog } from "../services/trackerLog.js";
 
 class DestinationError extends Error {}
 
@@ -51,6 +52,9 @@ export async function editDestination(interaction, key, id, confirmed) {
       }
       const target = id ?? configured[key];
       if (key === "honeypot") previousHoneypot = getDestinationId(guild.id, key);
+      if (key === "honeypot" && target && target === getTrackerLogChannelId()) {
+        throw new DestinationError("Use a dedicated channel for the honeypot. Keep the TrackerBot log separate.");
+      }
       if (target) {
         let channel;
         let bot;
@@ -127,6 +131,9 @@ export async function editDestination(interaction, key, id, confirmed) {
       }).map(channel => channel.id);
       return { categoryId: previous.id, ticketIds, liveChannelIds };
     });
+    const change = id ? `set to <#${id}>` : key === "nikita" ? "paused"
+      : restoredChannel ? `reset to <#${restoredChannel}>` : "reset";
+    await writeTrackerLog(guild, "Setting changed", `${label} · ${change} · by <@${interaction.user.id}>`);
     let content = id ? `${label} now uses <#${id}>.` : key === "nikita" ? `${label} paused for this server.`
       : restoredChannel ? `${label} now uses the host default <#${restoredChannel}>.`
       : `${label} reset. ${unavailableDefault ? "The host default is unavailable in this server." : "No host default is set."}`;
